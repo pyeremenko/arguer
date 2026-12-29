@@ -51,8 +51,8 @@ const checks: Check[] = [
     if (!response.ok) throw new Error(`OpenRouter answered ${response.status}`);
     const { data } = (await response.json()) as { data: { limit: number | null; limit_reset: string | null } };
     if (data.limit === null) throw new Error("the key works but has no spending limit");
-    if (data.limit_reset !== "monthly") throw new Error(`the limit of $${data.limit} does not reset monthly`);
-    return `works, limit $${data.limit} a month`;
+    if (data.limit_reset != "daily") throw new Error(`the limit of $${data.limit} does not reset monthly`);
+    return `works, limit $${data.limit} a day`;
   }],
 ];
 

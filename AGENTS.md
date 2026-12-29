@@ -15,3 +15,14 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Set up this app on Neon.
+
+1. `npm i -g neon@latest`. If that fails, use `npx neon@latest` in place of `neon`.
+   If a neon command opens a browser sign-in, tell me to finish it there. If that times out or fails, ask me to run `neon login`, then retry.
+2. In the project root:
+   neon init -y --org-id org-polished-king-38428199 --project-id wandering-cake-47543611 --branch production --services postgres
+3. `neon deploy`. It provisions the services in neon.ts and pulls their env vars into `.env.local` (or `.env` if it exists).
+4. Wire each service into the app's code using those env vars. Consult the installed Neon agent skills for best practices, e.g., what database driver to use given the app architecture and hosting runtime.
+5. Prove it works: `npm run build` must pass, then start the app, each wired service must be tested to prove it works end to end.
+6. Report what changed, the command output that proves step 5, and anything that failed.
