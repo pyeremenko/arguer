@@ -1,0 +1,30 @@
+# Firebase App Hosting: https://firebase.google.com/docs/app-hosting/configure
+runConfig:
+  # Small limits: a few people use the site, and nobody pays when it is idle.
+  minInstances: 0
+  maxInstances: 2
+  cpu: 1
+  memoryMiB: 512
+  concurrency: 80
+
+# Set the public address AUTH_URL in the Firebase console, because it is known only after the first rollout.
+# DATABASE_MIGRATION_URL is not here on purpose: migrations run by hand.
+env:
+  - variable: ALLOWED_EMAILS
+    secret: ALLOWED_EMAILS
+    availability: [RUNTIME]
+  - variable: AUTH_SECRET
+    secret: AUTH_SECRET
+    availability: [RUNTIME]
+  - variable: AUTH_GOOGLE_ID
+    secret: AUTH_GOOGLE_ID
+    availability: [RUNTIME]
+  - variable: AUTH_GOOGLE_SECRET
+    secret: AUTH_GOOGLE_SECRET
+    availability: [RUNTIME]
+  - variable: DATABASE_URL
+    secret: DATABASE_URL
+    availability: [RUNTIME]
+  - variable: OPENROUTER_API_KEY
+    secret: OPENROUTER_API_KEY
+    availability: [RUNTIME]

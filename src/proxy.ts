@@ -1,0 +1,25 @@
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
+import { auth } from "@/auth";
+
+/** Closes every page and API by default. Pages and APIs check the user again near the data. */
+const guard = auth((request) => {
+  const { pathname } = request.nextUrl;
+  if (request.auth?.user?.id || pathname === "/sign-in") return NextResponse.next();
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+  return NextResponse.redirect(new URL("/sign-in", request.nextUrl));
+}) as unknown as (request: NextRequest, event: NextFetchEvent) => Promise<Response>;
+
+export default async function proxy(request: NextRequest, event: NextFetchEvent) {
+  const response = await guard(request, event);
+  // Auth.js renews the session cookie on every response. A prefetch that ends after a sign-out
+  // would then sign the person in again, so only a real page load may renew it.
+  const isPageLoad = request.method === "GET" && request.headers.get("sec-fetch-dest") === "document";
+  if (!isPageLoad) response.headers.delete("set-cookie");
+  return response;
+}
+
+export const config = {
+  matcher: ["/((?!api/auth/|_next/static/|_next/image/|favicon\\.ico$).*)"],
+};
