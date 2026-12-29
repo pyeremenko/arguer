@@ -20,5 +20,5 @@ Neon gives two addresses for one database: a pooled one for the app, and a direc
 
 ## Risks / Trade-offs
 
-- [A migration goes to the wrong database] → the command prints the host and never reads a production address from a file.
+- [A migration goes to the wrong database] → production has its own command and its own file, `.env.production`. The command ignores the shell and `.env.local`, prints the host, and stops if both files have the same host.
 - [PGlite is not exactly Neon] → the owner also runs the migration on the development database.

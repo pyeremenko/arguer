@@ -14,7 +14,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "setup:check": "tsx scripts/check-setup.ts",
-    "openrouter:probe": "tsx scripts/openrouter-probe.ts"
+    "openrouter:probe": "tsx scripts/openrouter-probe.ts",
+    "db:migrate:production": "tsx scripts/migrate.ts production"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

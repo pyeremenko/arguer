@@ -9,7 +9,8 @@
 ## 2. Commands
 
 - [x] 2.1 Add `npm run db:migrate`, which prints the host and applies the migrations
-- [x] 2.2 Add `npm run setup:check`
+- [x] 2.2 Add `npm run db:migrate:production`, which reads only `.env.production`
+- [x] 2.3 Add `npm run setup:check`
 
 ## 3. Checks
 

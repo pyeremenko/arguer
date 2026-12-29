@@ -27,22 +27,23 @@ The tests need no keys and no accounts.
 | `npm run test:e2e` | Browser tests on the last build. The first time, run `npx playwright install chromium` |
 | `npm run db:generate -- --name <name>` | Makes a migration after a change in `src/db/schema.ts` |
 | `npm run db:migrate` | Applies migrations to `DATABASE_MIGRATION_URL` |
+| `npm run db:migrate:production` | Applies migrations to the production database in `.env.production` |
 | `npm run setup:check` | Says what is missing in `.env.local`. It prints no keys |
 | `npm run openrouter:probe` | Tests OpenRouter for real money (at most $0.50) and writes `docs/openrouter-findings.md` |
 
 ## Production
 
-Settings are in `apphosting.yaml`. Keys are Firebase secrets with the same names as in `.env.example`. `AUTH_URL` is set in the Firebase console.
+Settings are in `apphosting.yaml`. Keys are Firebase secrets with the same names as in `.env.production.example`. `AUTH_URL` is set in the Firebase console.
 
-Migrations do not run at deploy. Before you push a change with a new migration, run it on the production database:
+Migrations do not run at deploy. Copy `.env.production.example` to `.env.production` once and fill it in. Then, before you push a change with a new migration, run:
 
 ```sh
-read -rs "DATABASE_MIGRATION_URL?Direct production address: " && export DATABASE_MIGRATION_URL
-npm run db:migrate
-unset DATABASE_MIGRATION_URL
+npm run db:migrate:production
 ```
 
-A value in the shell wins over `.env.local`, and the command prints the database host first.
+The command takes the address only from `.env.production`, prints the database host first, and stops if the host is the same as in `.env.local`.
+
+Next.js also reads `.env.production` when you run `npm run build` or `npm start` on your computer. `.env.local` wins there, so keep every value filled in it.
 
 ## How we plan changes
 
