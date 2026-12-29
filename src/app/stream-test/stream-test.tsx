@@ -64,7 +64,7 @@ export function StreamTest({ total }: { total: number }) {
         {result?.kind === "interrupted" && t("interrupted", { count: result.count, total })}
         {result?.kind === "stopped" && t("stopped", { count: result.count })}
       </p>
-      <p data-testid="words" className="leading-7 break-words tabular-nums">{words.join(" ")}</p>
+      <p data-testid="words" className="leading-7 wrap-anywhere tabular-nums">{words.join(" ")}</p>
     </div>
   );
 }

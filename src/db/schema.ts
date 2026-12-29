@@ -61,6 +61,12 @@ export const versions = pgTable(
     statusReason: text("status_reason"),
     firstSpeaker: author("first_speaker"),
     openingAngle: text("opening_angle"),
+    openingReason: text("opening_reason"),
+    /** Replicas until the next pause. */
+    replicasLeft: integer("replicas_left").notNull().default(0),
+    /** The running model call: the id of its row in llm_calls. Only its owner may write. */
+    leaseId: uuid("lease_id"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -122,6 +128,7 @@ export const llmCalls = pgTable(
     id: id(),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
     versionId: uuid("version_id").references(() => versions.id, { onDelete: "set null" }),
+    replicaId: uuid("replica_id").references(() => replicas.id, { onDelete: "set null" }),
     purpose: callPurpose("purpose").notNull(),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens"),
@@ -134,6 +141,7 @@ export const llmCalls = pgTable(
   },
   (t) => [
     index("llm_calls_version_idx").on(t.versionId),
+    index("llm_calls_replica_idx").on(t.replicaId),
     index("llm_calls_user_idx").on(t.userId, t.createdAt),
     check("llm_calls_cost_not_negative", sql`${t.costUsd} >= 0`),
   ],

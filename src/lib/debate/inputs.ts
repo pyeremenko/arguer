@@ -1,0 +1,65 @@
+import { z } from "zod";
+import { defaultPersonaModels, personaModels } from "../openrouter/models";
+
+/** Languages of a debate, with the English name for the models. */
+export const debateLanguages = {
+  en: "English", ru: "Russian", uk: "Ukrainian", de: "German", fr: "French", es: "Spanish",
+  it: "Italian", pt: "Portuguese", pl: "Polish", nl: "Dutch", tr: "Turkish", he: "Hebrew",
+  ar: "Arabic", hi: "Hindi", zh: "Chinese", ja: "Japanese", ko: "Korean",
+} as const;
+export type DebateLanguage = keyof typeof debateLanguages;
+export const languageCodes = Object.keys(debateLanguages) as DebateLanguage[];
+
+export const limits = {
+  topic: 1000, name: 40, role: 200, pointOfView: 1000,
+  maxWords: { min: 30, max: 400 },
+  pauseAfter: { min: 1, max: 20 },
+  costLimitUsd: { min: 0.05, max: 5 },
+};
+
+// The messages are keys in messages/*.json, under "form.errors".
+const text = (max: number) => z.string().trim().min(1, "required").max(max, "tooLong");
+const range = ({ min, max }: { min: number; max: number }) =>
+  z.number("number").min(min, "range").max(max, "range");
+
+const persona = z.object({
+  name: text(limits.name),
+  role: text(limits.role),
+  pointOfView: text(limits.pointOfView),
+  model: z.string().refine((id) => personaModels.some((model) => model.id === id), "model"),
+  webSearch: z.boolean(),
+});
+
+export const debateInputs = z
+  .object({
+    topic: text(limits.topic),
+    language: z.enum(languageCodes, "required"),
+    personas: z.tuple([persona, persona]),
+    maxWords: range(limits.maxWords).int("whole"),
+    pauseAfter: range(limits.pauseAfter).int("whole"),
+    costLimitUsd: range(limits.costLimitUsd),
+  })
+  .refine(({ personas: [a, b] }) => a.name.toLowerCase() !== b.name.toLowerCase(), {
+    path: ["personas", 1, "name"],
+    message: "sameName",
+    when: ({ value }) => debateNames.safeParse(value).success,
+  });
+const debateNames = z.object({ personas: z.tuple([z.object({ name: z.string() }), z.object({ name: z.string() })]) });
+
+export type DebateInputs = z.infer<typeof debateInputs>;
+export const errorKeys = ["required", "tooLong", "number", "whole", "range", "model", "sameName"] as const;
+export type ErrorKey = (typeof errorKeys)[number];
+/** The key is the path of the field, for example "personas.1.name". */
+export type FieldErrors = Record<string, ErrorKey>;
+
+export function fieldErrors(error: z.ZodError): FieldErrors {
+  const errors: FieldErrors = {};
+  for (const { path, message } of error.issues) {
+    errors[path.join(".")] ??= errorKeys.find((key) => key === message) ?? "required";
+  }
+  return errors;
+}
+
+export const defaults = {
+  maxWords: 150, pauseAfter: 6, costLimitUsd: 0.33, models: defaultPersonaModels,
+};

@@ -58,6 +58,8 @@ test("a late prefetch does not bring the session back after sign-out", async ({ 
     await route.fulfill({ response });
   });
   await page.goto("/");
+  // Next.js loads a link early only when it is on the screen, and the list can be long.
+  await page.getByRole("link", { name: "Live text test" }).scrollIntoViewIfNeeded();
   await expect.poll(() => held).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/sign-in");

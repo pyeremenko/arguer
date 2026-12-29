@@ -7,5 +7,5 @@
 
 ## 2. Result
 
-- [ ] 2.1 (owner) Create a key with a monthly limit
-- [ ] 2.2 Run the probe, and write in `docs/openrouter-findings.md` which API P1.1 uses and why
+- [x] 2.1 (owner) Create a key with a daily limit
+- [x] 2.2 Run the probe, and write in `docs/openrouter-findings.md` which API P1.1 uses and why

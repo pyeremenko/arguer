@@ -1,4 +1,5 @@
 import { Client } from "pg";
+import { allModels } from "../src/lib/openrouter/models";
 import { loadLocalEnv } from "./env";
 
 // Tells what is missing in .env.local. It never prints a key, a password or an email.
@@ -32,8 +33,8 @@ const checks: Check[] = [
     const client = new Client({ connectionString: need("DATABASE_URL"), connectionTimeoutMillis: 15_000 });
     await client.connect();
     try {
-      const { rows } = await client.query("select to_regclass('public.llm_calls') is not null as ready");
-      if (!rows[0].ready) throw new Error("connected, but the tables are missing: run npm run db:migrate");
+      const { rows } = await client.query("select count(*) = 1 as ready from information_schema.columns where table_name = 'versions' and column_name = 'lease_id'");
+      if (!rows[0].ready) throw new Error("connected, but the tables are missing or old: run npm run db:migrate");
       return "connected, tables exist";
     } finally {
       await client.end();
@@ -51,8 +52,24 @@ const checks: Check[] = [
     if (!response.ok) throw new Error(`OpenRouter answered ${response.status}`);
     const { data } = (await response.json()) as { data: { limit: number | null; limit_reset: string | null } };
     if (data.limit === null) throw new Error("the key works but has no spending limit");
-    if (data.limit_reset != "daily") throw new Error(`the limit of $${data.limit} does not reset monthly`);
+    if (data.limit_reset !== "daily") throw new Error(`the limit of $${data.limit} does not reset daily`);
     return `works, limit $${data.limit} a day`;
+  }],
+  ["Model list", async () => {
+    const response = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(15_000) });
+    if (!response.ok) throw new Error(`OpenRouter answered ${response.status}`);
+    type Listed = { id: string; pricing: { prompt: string; completion: string } };
+    const { data } = (await response.json()) as { data: Listed[] };
+    const problems = allModels.flatMap((model) => {
+      const listed = data.find((m) => m.id === model.id);
+      if (!listed) return [`${model.name} is gone`];
+      const [input, output] = [listed.pricing.prompt, listed.pricing.completion].map((p) => Number(p) * 1_000_000);
+      // Tiny differences come from floating numbers.
+      return input > model.inputPrice + 1e-6 || output > model.outputPrice + 1e-6
+        ? [`${model.name} costs $${input} / $${output}, more than our limit`] : [];
+    });
+    if (problems.length) throw new Error(`${problems.join("; ")}. Change src/lib/openrouter/models.ts`);
+    return `${allModels.length} models exist, prices fit`;
   }],
 ];
 

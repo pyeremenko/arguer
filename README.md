@@ -16,7 +16,7 @@ npm run setup:check
 npm run dev                  # http://localhost:3000
 ```
 
-The tests need no keys and no accounts.
+The tests need no keys and no accounts. Browser tests start a database in memory and a fake OpenRouter (`e2e/services.ts`).
 
 ## Commands
 
@@ -29,6 +29,7 @@ The tests need no keys and no accounts.
 | `npm run db:migrate` | Applies migrations to `DATABASE_MIGRATION_URL` |
 | `npm run db:migrate:production` | Applies migrations to the production database in `.env.production` |
 | `npm run setup:check` | Says what is missing in `.env.local`. It prints no keys |
+| `npm run debate:try` | Runs 6 sample debates with real models for real money (at most $1.20) and writes `docs/debate-samples.md` |
 | `npm run openrouter:probe` | Tests OpenRouter for real money (at most $0.50) and writes `docs/openrouter-findings.md` |
 
 ## Production

@@ -4,7 +4,12 @@ Made by `npm run openrouter:probe` on 2026-12-29.
 
 ## Decision for P1.1
 
-Not decided yet. Write here which API we use and why.
+Decided on 2026-12-29. Running the probe again overwrites this file, so copy this part first.
+
+- **API:** Responses. Both APIs give live text, sources and the real cost. Only Responses documents web search as a server tool, and it has clear events for a finished, a cut and a failed answer.
+- **Web search:** the Exa engine with fixed limits: 1 search, 3 results, 2,000 characters for each result, $0.007. The default engine put up to 21,676 tokens in one call, so a replica cost $0.03-0.06 and had no known maximum.
+- **Thinking:** low effort, and room for it above the word limit. Gemini 4 Hydrogen used all 2,000 tokens for thinking with search and gave no text.
+- **Cost:** about $0.001-0.014 for a replica without search. The cost with Exa is not measured yet: `npm run debate:try` shows it.
 
 ## Results
 
