@@ -30,6 +30,7 @@ The tests need no keys and no accounts. Browser tests start a database in memory
 | `npm run db:migrate:production` | Applies migrations to the production database in `.env.production` |
 | `npm run setup:check` | Says what is missing in `.env.local`. It prints no keys |
 | `npm run debate:try` | Runs 6 sample debates with real models for real money (at most $1.20) and writes `docs/debate-samples.md` |
+| `npm run moderator:try` | Tests the moderator on 6 written debates for real money (at most $0.50) and writes `docs/moderator-samples.md` |
 | `npm run openrouter:probe` | Tests OpenRouter for real money (at most $0.50) and writes `docs/openrouter-findings.md` |
 
 ## Production

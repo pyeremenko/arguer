@@ -5,15 +5,21 @@ import { getDb } from "@/db";
 import { getDiscussionView } from "@/lib/debate/store";
 import { requireUser } from "@/lib/session";
 import { Debate } from "./debate";
+import { readVersionNumber } from "./version-number";
 
-const load = cache(async (id: string) => getDiscussionView(getDb(), (await requireUser()).id, id));
+type Props = PageProps<"/discussions/[id]">;
 
-export async function generateMetadata({ params }: PageProps<"/discussions/[id]">): Promise<Metadata> {
-  return { title: (await load((await params).id))?.title };
+const load = cache(async (id: string, version?: number) =>
+  getDiscussionView(getDb(), (await requireUser()).id, id, version));
+const loadFor = async ({ params, searchParams }: Props) =>
+  load((await params).id, readVersionNumber((await searchParams).version));
+
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  return { title: (await loadFor(props))?.title };
 }
 
-export default async function DiscussionPage({ params }: PageProps<"/discussions/[id]">) {
-  const view = await load((await params).id);
+export default async function DiscussionPage(props: Props) {
+  const view = await loadFor(props);
   if (!view) notFound();
   return <Debate key={view.versionId} initial={view} />;
 }

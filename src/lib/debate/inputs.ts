@@ -11,7 +11,7 @@ export type DebateLanguage = keyof typeof debateLanguages;
 export const languageCodes = Object.keys(debateLanguages) as DebateLanguage[];
 
 export const limits = {
-  topic: 1000, name: 40, role: 200, pointOfView: 1000,
+  topic: 1000, name: 40, role: 200, pointOfView: 1000, comment: 1000, replica: 6000,
   maxWords: { min: 30, max: 400 },
   pauseAfter: { min: 1, max: 20 },
   costLimitUsd: { min: 0.05, max: 5 },
@@ -63,3 +63,30 @@ export function fieldErrors(error: z.ZodError): FieldErrors {
 export const defaults = {
   maxWords: 150, pauseAfter: 6, costLimitUsd: 0.33, models: defaultPersonaModels,
 };
+
+export type InputField =
+  | "topic" | "language" | "maxWords" | "pauseAfter" | "costLimitUsd"
+  | "name" | "role" | "pointOfView" | "model" | "webSearch";
+/** persona: 0 or 1, or null for a value of the whole debate. */
+export type InputChange = {
+  field: InputField; persona: 0 | 1 | null; before: string | number | boolean; after: string | number | boolean;
+};
+
+type StoredInputs = Omit<DebateInputs, "language"> & { language: string };
+
+export function inputChanges(before: StoredInputs, after: StoredInputs): InputChange[] {
+  const changes: InputChange[] = [];
+  const compare = <T extends object>(a: T, b: T, fields: (keyof T & InputField)[], persona: InputChange["persona"]) => {
+    for (const field of fields) {
+      if (a[field] !== b[field]) {
+        changes.push({ field, persona, before: a[field] as string, after: b[field] as string });
+      }
+    }
+  };
+  compare(before, after, ["topic", "language"], null);
+  for (const i of [0, 1] as const) {
+    compare(before.personas[i], after.personas[i], ["name", "role", "pointOfView", "model", "webSearch"], i);
+  }
+  compare(before, after, ["maxWords", "pauseAfter", "costLimitUsd"], null);
+  return changes;
+}

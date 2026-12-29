@@ -36,7 +36,7 @@ test("a full debate: start, pause, continue, stop", async ({ page }) => {
   await expect(page.getByText("What matters most?")).toBeVisible();
   await expect(replicas(page).first().locator("strong")).toHaveText("strong");
   await expect(replicas(page).first()).toContainText("GPT-6.2 Sol · $0.01");
-  await expect(page.getByText("$0.03 of $1.00")).toBeVisible();
+  await expect(page.getByText("$0.04 of $1.00")).toBeVisible();
 
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(names(page)).toHaveText(["1Bob", "2Ada", "3Bob", "4Ada"]);
@@ -180,4 +180,134 @@ test("no sideways scroll at 360 px", async ({ page }) => {
     await page.goto(path);
     await fits();
   }
+});
+
+test("a comment: both personas answer it", async ({ page }) => {
+  await create(page, unique("Comment"));
+  await expect(page.getByLabel("Your comment or question")).toHaveCount(0);
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("status")).toHaveText("Pause. Do you want to continue?");
+  await page.getByLabel("Your comment or question").fill("tea");
+  await page.getByRole("button", { name: "Add comment" }).click();
+  await expect(names(page)).toHaveText(["1Bob", "2Ada", "3You"]);
+  await expect(page.getByLabel("Your comment or question")).toHaveValue("");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(names(page)).toHaveText(["1Bob", "2Ada", "3You", "4Bob", "5Ada"]);
+  await expect(replicas(page).nth(3)).toContainText("about tea");
+  await expect(replicas(page).nth(4)).toContainText("about tea");
+});
+
+test("edit: the choice about later replicas, and the original text", async ({ page }) => {
+  await create(page, unique("Edit"));
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("status")).toHaveText("Pause. Do you want to continue?");
+
+  // The last replica has nothing after it, so there is no question.
+  await page.getByRole("button", { name: "Edit replica 2" }).click();
+  await page.getByLabel("New text").fill("Second version");
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(replicas(page).nth(1)).toContainText("Second version");
+  await expect(page.getByRole("status")).toHaveText("You edited a replica. Do you want to continue?");
+
+  await page.getByRole("button", { name: "Edit replica 1" }).click();
+  await page.getByLabel("New text").fill("First version");
+  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await page.getByRole("radio", { name: "Remove, and continue from this replica" }).check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(names(page)).toHaveText(["1Bob"]);
+  await page.reload();
+  const first = replicas(page).first();
+  await expect(first).toContainText("First version");
+  await expect(first.getByText("Reply")).toBeHidden();
+  await first.getByText("Edited. Show the original text").click();
+  await expect(first.getByText("Reply")).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(names(page)).toHaveText(["1Bob", "2Ada", "3Bob"]);
+});
+
+test("the moderator proposes an end, and the user decides", async ({ page }) => {
+  await create(page, unique("AGREE"), { pauseAfter: "6" });
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("status")).toHaveText("The moderator proposes to end: the personas agree.");
+  await expect(page.getByText("Both say the same.")).toBeVisible();
+  await expect(names(page)).toHaveCount(2);
+  await page.getByRole("button", { name: "Continue anyway" }).click();
+  await expect(names(page)).toHaveCount(6);
+  await expect(page.getByRole("status")).toContainText("The moderator proposes");
+  await page.getByRole("button", { name: "End the debate" }).click();
+  await expect(page.getByRole("status")).toHaveText("You stopped this debate.");
+});
+
+test("an outcome estimate: limit, content, cost, out of date", async ({ page }) => {
+  await create(page, unique("SLOW outcome"), { costLimit: "0.1" });
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("status")).toHaveText("Pause. Do you want to continue?", { timeout: 15_000 });
+  await page.getByRole("button", { name: "Estimate outcome" }).click();
+  await expect(page.getByRole("status")).toHaveText("The estimate could go over the cost limit.");
+  await page.getByLabel("New limit").fill("1");
+  await page.getByRole("button", { name: "Raise and estimate" }).click();
+  await expect(page.getByRole("status")).toHaveText("The outcome is being estimated. This can take a minute.");
+
+  const outcome = page.getByRole("region", { name: "Outcome estimates" });
+  await expect(outcome).toContainText("Outcome estimate after replica 2");
+  await expect(outcome).toContainText("This is the opinion of a model (Claude Opus 5.6), not proof.");
+  for (const text of ["It depends. (replicas 1, 2)", "Low confidence.", "Both like facts.", "Ada: A strong point.", "Bob: Another strong point.", "A weak claim.", "None."]) {
+    await expect(outcome).toContainText(text);
+  }
+  await expect(page.getByRole("status")).toHaveText("Pause. Do you want to continue?");
+  await expect(page.getByText("$0.05 of $1.00")).toBeVisible();
+  await expect(outcome).not.toContainText("out of date");
+
+  await page.getByRole("button", { name: "Edit replica 2" }).click();
+  await page.getByLabel("New text").fill("Changed");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(outcome).toContainText("out of date");
+});
+
+test("a new version: filled form, clean debate, switch and changes", async ({ page }) => {
+  const topic = unique("Versions");
+  await create(page, topic);
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("status")).toHaveText("Pause. Do you want to continue?");
+  await page.getByRole("link", { name: "New version" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "New version" })).toBeVisible();
+  await expect(page.getByLabel("Topic")).toHaveValue(topic);
+  await expect(page.getByLabel("Name").nth(1)).toHaveValue("Bob");
+  await expect(page.getByLabel("Pause after replicas")).toHaveValue("2");
+  await page.getByLabel("Point of view").nth(1).fill("Maybe");
+  await page.getByLabel("Words per replica").fill("90");
+  await page.getByRole("button", { name: "Create" }).click();
+
+  await expect(page.getByRole("status")).toHaveText("Ready to start.");
+  await expect(replicas(page)).toHaveCount(0);
+  await expect(page.getByText("Changes since the version before: 2")).toBeVisible();
+  await expect(page.getByText("Second persona, Point of view: No Maybe")).toBeVisible();
+  await expect(page.getByText("Words per replica, at most: 150 90")).toBeVisible();
+  await expect(page.getByText("All versions: $0.04")).toBeVisible();
+
+  const versions = page.getByRole("navigation", { name: "Versions" });
+  await versions.getByRole("link", { name: "1" }).click();
+  await expect(names(page)).toHaveText(["1Bob", "2Ada"]);
+  await expect(versions.getByRole("link", { name: "1" })).toHaveAttribute("aria-current", "page");
+  const address = page.url();
+  await page.goto(address.replace("version=1", "version=9"));
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+});
+
+test("a new version and an outcome of another user are not possible", async ({ page, context }) => {
+  await create(page, unique("Private version"));
+  const address = page.url();
+  const [request] = await Promise.all([
+    page.waitForRequest("**/next"),
+    page.getByRole("button", { name: "Start" }).click(),
+  ]);
+  await expect(page.getByRole("status")).toHaveText("Pause. Do you want to continue?");
+  await signInAs(context, strangerEmail);
+  await page.goto(`${address}/new`);
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  const outcome = request.url().replace(/next$/, "outcome");
+  expect((await page.request.post(outcome)).status()).toBe(404);
+  await context.clearCookies();
+  expect((await page.request.post(outcome)).status()).toBe(401);
 });

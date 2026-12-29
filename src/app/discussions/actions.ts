@@ -18,7 +18,18 @@ export async function createDiscussion(raw: unknown): Promise<FieldErrors> {
   redirect(`/discussions/${id}`);
 }
 
-export type Control = "continue" | "pause" | "end";
+/** The next version of a discussion: a clean debate. */
+export async function createVersion(discussionId: string, raw: unknown): Promise<FieldErrors> {
+  const user = await requireUser();
+  const inputs = debateInputs.safeParse(raw);
+  if (!inputs.success) return fieldErrors(inputs.error);
+  const id = String(discussionId);
+  if (!(await store.createVersion(getDb(), user.id, id, inputs.data))) throw new Error("No such discussion");
+  redirect(`/discussions/${id}`);
+}
+
+/** "raise" changes only the cost limit. */
+export type Control = "continue" | "pause" | "end" | "raise";
 
 export async function controlDebate(
   versionId: string, control: Control, newLimit?: number,
@@ -31,6 +42,23 @@ export async function controlDebate(
   if (control === "pause") await store.pauseDebate(db, user.id, id);
   if (control === "end") await store.endDebate(db, user.id, id);
   return store.getVersionView(db, user.id, id);
+}
+
+/** null: it was not saved, for example because a model works on the debate now. */
+export async function addComment(versionId: string, text: string): Promise<DebateView | null> {
+  const user = await requireUser();
+  const saved = await store.addComment(getDb(), user.id, String(versionId), String(text));
+  return saved ? store.getVersionView(getDb(), user.id, String(versionId)) : null;
+}
+
+/** null: it was not saved. */
+export async function editReplica(
+  versionId: string, replicaId: string, text: string, later: "keep" | "remove",
+): Promise<DebateView | null> {
+  const user = await requireUser();
+  if (later !== "keep" && later !== "remove") return null;
+  const saved = await store.editReplica(getDb(), user.id, String(versionId), String(replicaId), String(text), later);
+  return saved ? store.getVersionView(getDb(), user.id, String(versionId)) : null;
 }
 
 export async function renameDiscussion(id: string, title: string) {

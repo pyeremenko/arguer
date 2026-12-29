@@ -1,8 +1,11 @@
 import type { Persona, Source } from "../../db/schema";
+import type { InputChange } from "./inputs";
+import type { OutcomeResult } from "./moderator";
 
 /** Why a debate does not run. The texts are in messages/*.json, under "debate.reasons". */
 export const statusReasons = [
-  "turn_limit", "cost_limit", "user",
+  "turn_limit", "cost_limit", "user", "edited",
+  "moderator_agreement", "moderator_dead_end", "moderator_repetition",
   "model_busy", "model_no_credit", "model_unavailable", "model_timeout", "model_cut", "model_failed",
 ] as const;
 export type StatusReason = (typeof statusReasons)[number];
@@ -12,6 +15,8 @@ export type ReplicaView = {
   number: number;
   author: "persona_a" | "persona_b" | "user";
   text: string;
+  /** Set only when the user has edited the replica. */
+  originalText: string | null;
   sources: Source[];
   model: string | null;
   status: "streaming" | "complete" | "failed";
@@ -20,10 +25,24 @@ export type ReplicaView = {
   costIsEstimate: boolean;
 };
 
+export type OutcomeView = {
+  id: string;
+  lastReplicaNumber: number;
+  model: string;
+  /** A replica that it read was edited or removed later. */
+  outdated: boolean;
+  result: OutcomeResult;
+};
+
 /** Everything the debate page shows. */
 export type DebateView = {
+  discussionId: string;
   versionId: string;
   versionNumber: number;
+  /** Numbers of all versions of the discussion. */
+  versionNumbers: number[];
+  /** Inputs that differ from the version before. */
+  changes: InputChange[];
   title: string;
   topic: string;
   language: string;
@@ -32,13 +51,25 @@ export type DebateView = {
   pauseAfter: number;
   costLimitUsd: number;
   spentUsd: number;
+  /** All versions of the discussion together. */
+  discussionSpentUsd: number;
   status: "ready" | "running" | "paused" | "ended";
   statusReason: StatusReason | null;
   /** A model works now. */
   busy: boolean;
+  /** What the model does now. */
+  working: "opening" | "replica" | "check" | "outcome" | null;
+  /** Why the moderator proposes to end the debate. */
+  proposal: string | null;
   openingAngle: string | null;
   openingReason: string | null;
   replicas: ReplicaView[];
+  /** The newest is first. */
+  outcomes: OutcomeView[];
 };
 
-export type StepEvent = { type: "view"; view: DebateView } | { type: "text"; text: string };
+export type StepEvent =
+  | { type: "view"; view: DebateView }
+  | { type: "text"; text: string }
+  /** No outcome estimate was made. */
+  | { type: "refused"; reason: StatusReason };

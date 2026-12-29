@@ -6,9 +6,9 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as schema from "../../db/schema";
 import { ModelError, type CallModel, type ModelRequest } from "../openrouter/types";
-import { runStep } from "./engine";
+import { runOutcome, runStep } from "./engine";
 import {
-  continueDebate, createDiscussion, deleteDiscussion, endDebate, getDiscussionView, getVersionView,
+  addComment, continueDebate, createDiscussion, createVersion, deleteDiscussion, editReplica, endDebate, getDiscussionView, getVersionView,
   listDiscussions, pauseDebate, raiseCostLimit, renameDiscussion,
 } from "./store";
 import type { DebateView, StepEvent } from "./view";
@@ -36,6 +36,12 @@ const inputs = {
 const answer = (text: string, costUsd: number | null = 0.001) => ({
   text, sources: [], inputTokens: 1, outputTokens: 1, searches: 0, costUsd,
 });
+const check = (verdict: string) => answer(JSON.stringify({ reason: "Reason.", verdict }));
+const point = { text: "Point", replicas: [2, 1, 99] };
+const outcome = answer(JSON.stringify({
+  agreements: [point], openPoints: [], strongestA: point, strongestB: point, weakClaims: [],
+  likelyOutcome: point, confidence: "low", confidenceReason: "Few facts.",
+}));
 const opening = answer('{"reason":"r","firstSpeaker":"B","openingAngle":"Why?"}');
 
 /** Good answers, except where a test says something else. */
@@ -45,6 +51,8 @@ function fakeModel(override: (request: ModelRequest, n: number) => ReturnType<Ca
     const n = requests.push(request);
     const other = override(request, n);
     if (other) return other;
+    if (request.schema?.name === "check") return check("go_on");
+    if (request.schema?.name === "outcome") return outcome;
     if (request.schema) return opening;
     onText?.(`Text ${n}`);
     return answer(`Text ${n}`);
@@ -82,10 +90,10 @@ test("opening, strict turns, pause after n, continue", async () => {
   assert.deepEqual([now.status, now.statusReason, now.openingAngle], ["paused", "turn_limit", "Why?"]);
   assert.deepEqual(now.replicas.map((r) => r.number), [1, 2, 3, 4]);
   assert.match(requests[1].input[0].content, /Why\?/);
-  assert.equal(now.spentUsd.toFixed(6), "0.005000");
+  assert.equal(now.spentUsd.toFixed(6), "0.007000", "opening, 4 replicas and 2 checks");
 
   await step(versionId, callModel);
-  assert.equal(requests.length, 5, "a paused debate makes no call");
+  assert.equal(requests.length, 7, "a paused debate makes no call");
 
   await continueDebate(db, userId, versionId);
   now = await runToPause(versionId, callModel);
@@ -96,8 +104,9 @@ test("the events show the opening, the text and the result", async () => {
   const { versionId } = await start();
   const events: StepEvent[] = [];
   await step(versionId, fakeModel().callModel, (event) => events.push(event));
-  assert.deepEqual(events.map((e) => (e.type === "text" ? "text" : `${e.view.busy}:${e.view.replicas[0]?.status}`)), [
-    "true:undefined", "true:streaming", "text", "false:complete",
+  assert.deepEqual(events.map((e) =>
+    e.type === "view" ? `${e.view.working}:${e.view.replicas[0]?.status}` : e.type), [
+    "opening:undefined", "replica:streaming", "text", "null:complete",
   ]);
 });
 
@@ -124,8 +133,9 @@ test("two requests at once make one replica", async () => {
   assert.equal((await view(versionId)).replicas.length, 1);
   assert.equal(requests.length, 2);
 
-  const results = await Promise.all([step(versionId, callModel), step(versionId, callModel)]);
-  assert.equal((await view(versionId)).replicas.length, results.includes("busy") ? 2 : 3);
+  await Promise.all([step(versionId, callModel), step(versionId, callModel)]);
+  // The second request is refused, or it comes later and makes the check.
+  assert.equal((await view(versionId)).replicas.length, 2);
 });
 
 test("a failed replica pauses, and Continue makes it again", async () => {
@@ -219,7 +229,188 @@ test("list, rename and delete", async () => {
   await renameDiscussion(db, userId, discussionId, "  New name ");
   await renameDiscussion(db, userId, discussionId, "   ");
   const [first] = await listDiscussions(db, userId);
-  assert.deepEqual([first.title, first.status, first.costUsd.toFixed(3)], ["New name", "paused", "0.005"]);
+  assert.deepEqual([first.title, first.status, first.costUsd.toFixed(3)], ["New name", "paused", "0.007"]);
   await deleteDiscussion(db, userId, discussionId);
   assert.ok((await listDiscussions(db, userId)).every((d) => d.id !== discussionId));
+});
+
+const isCheck = (request: ModelRequest) => request.schema?.name === "check";
+const replicaCalls = (requests: ModelRequest[]) => requests.filter((request) => !request.schema);
+
+test("a proposal pauses early, and the next one waits for 4 replicas", async () => {
+  const { versionId } = await start({ pauseAfter: 20 });
+  const { callModel, requests } = fakeModel((request) =>
+    isCheck(request) ? Promise.resolve(check("repetition")) : undefined);
+  let now = await runToPause(versionId, callModel);
+  assert.deepEqual([now.replicas.length, now.statusReason, now.proposal], [2, "moderator_repetition", "Reason."]);
+  await continueDebate(db, userId, versionId);
+  now = await runToPause(versionId, callModel);
+  assert.equal(now.replicas.length, 6);
+  assert.equal(requests.filter(isCheck).length, 2);
+});
+
+test("a check that fails does not stop the debate and is not repeated at once", async () => {
+  const { versionId } = await start();
+  const { callModel, requests } = fakeModel((request) => (isCheck(request) ? fails("busy") : undefined));
+  const now = await runToPause(versionId, callModel);
+  assert.deepEqual([now.statusReason, now.replicas.length], ["turn_limit", 4]);
+  assert.equal(requests.filter(isCheck).length, 2);
+});
+
+test("a comment: both answer it, the turn and the pause stay", async () => {
+  const { versionId } = await start({ pauseAfter: 1 });
+  const { callModel, requests } = fakeModel();
+  await runToPause(versionId, callModel);
+  assert.equal(await addComment(db, userId, versionId, "  What about tea? "), true);
+  assert.equal(await addComment(db, userId, versionId, "  "), false);
+  assert.equal(await addComment(db, strangerId, versionId, "Hi"), false);
+  for (let i = 0; i < 3; i++) {
+    await continueDebate(db, userId, versionId);
+    await runToPause(versionId, callModel);
+  }
+  assert.equal(authors(await view(versionId)), "braba", "r is the user");
+  const told = replicaCalls(requests).map((r) => r.instructions.includes("The listener, for whom"));
+  assert.deepEqual(told, [false, true, true, false]);
+  for (const request of replicaCalls(requests).slice(1)) assert.match(JSON.stringify(request.input), /What about tea\?/);
+  assert.equal(requests.filter(isCheck).length, 1, "the check waits for both answers");
+});
+
+test("a comment replaces an unfinished replica, and its cost stays", async () => {
+  const { versionId } = await start();
+  const { callModel } = fakeModel((_, n) => (n === 3 ? fails("busy", "Half", 0.003) : undefined));
+  const before = await runToPause(versionId, callModel);
+  await addComment(db, userId, versionId, "Question");
+  let now = await view(versionId);
+  assert.deepEqual([authors(now), now.spentUsd], ["br", before.spentUsd]);
+  await continueDebate(db, userId, versionId);
+  now = await runToPause(versionId, callModel);
+  assert.equal(authors(now).slice(0, 3), "bra");
+});
+
+test("edit: the personas see only the new text, and later replicas stay or go", async () => {
+  const { versionId } = await start();
+  const { callModel, requests } = fakeModel();
+  let now = await runToPause(versionId, callModel);
+  const [first, second] = now.replicas;
+  const { spentUsd } = now;
+
+  assert.equal(await editReplica(db, userId, versionId, second.id, "New words", "keep"), true);
+  now = await view(versionId);
+  assert.equal(now.replicas.length, 4);
+  assert.deepEqual([now.replicas[1].text, now.replicas[1].originalText, now.statusReason], ["New words", second.text, "edited"]);
+
+  assert.equal(await editReplica(db, userId, versionId, second.id, "Newer words", "remove"), true);
+  now = await view(versionId);
+  assert.deepEqual([now.replicas.length, now.replicas[1].originalText, now.spentUsd], [2, second.text, spentUsd]);
+
+  const made = requests.length;
+  await continueDebate(db, userId, versionId);
+  await step(versionId, callModel);
+  const next = requests[made];
+  assert.equal(next.schema, undefined, "no check of a text that the user just wrote");
+  assert.match(JSON.stringify(next.input), /Newer words/);
+  assert.ok(!JSON.stringify(next.input).includes(second.text));
+  assert.equal(authors(await view(versionId)), "bab");
+
+  await editReplica(db, userId, versionId, second.id, second.text, "keep");
+  assert.equal((await view(versionId)).replicas[1].originalText, null, "the old text is not an edit");
+
+  assert.equal(await editReplica(db, strangerId, versionId, first.id, "Mine", "remove"), false);
+  assert.equal(await editReplica(db, userId, versionId, first.id, "", "keep"), false);
+  const other = await start();
+  await runToPause(other.versionId, callModel);
+  assert.equal(await editReplica(db, userId, other.versionId, first.id, "Wrong debate", "keep"), false);
+});
+
+test("nothing changes while a model works", async () => {
+  const { versionId } = await start();
+  const { callModel } = fakeModel((request) => (request.schema ? undefined : (async () => {
+    assert.equal(await addComment(db, userId, versionId, "Now"), false);
+    const { replicas: [replica] } = await view(versionId);
+    assert.equal(await editReplica(db, userId, versionId, replica.id, "Now", "keep"), false);
+    assert.equal(await runOutcome({ db, callModel, userId, versionId, emit: () => {} }), "busy");
+    return answer("Done");
+  })()));
+  await step(versionId, callModel);
+  assert.deepEqual((await view(versionId)).replicas.map((r) => r.text), ["Done"]);
+});
+
+test("outcome: cost, replica numbers, edits, out of date", async () => {
+  const { versionId } = await start();
+  const { callModel, requests } = fakeModel();
+  let now = await runToPause(versionId, callModel);
+  await editReplica(db, userId, versionId, now.replicas[0].id, "Changed", "keep");
+  const events: StepEvent[] = [];
+  const estimate = () => runOutcome({ db, callModel, userId, versionId, emit: (event) => events.push(event) });
+  await estimate();
+  now = await view(versionId);
+  assert.deepEqual(events.map((e) => (e.type === "view" ? e.view.working : e.type)), ["outcome", null]);
+  assert.equal(now.outcomes[0].lastReplicaNumber, 4);
+  assert.equal(now.outcomes[0].outdated, false, "it read the edited text");
+  assert.deepEqual(now.outcomes[0].result.likelyOutcome.replicas, [1, 2], "only real replicas");
+  assert.equal(now.spentUsd.toFixed(6), "0.008000");
+  const sent = requests.at(-1)!;
+  assert.match(sent.input[0].content, /\[1\] Bob \(the listener changed this text\):\nChanged/);
+  assert.ok(!/gpt|claude/i.test(sent.instructions + sent.input[0].content), "no names of AI models");
+
+  await editReplica(db, userId, versionId, now.replicas[2].id, "Changed too", "remove");
+  await estimate();
+  now = await view(versionId);
+  assert.deepEqual(now.outcomes.map((o) => [o.lastReplicaNumber, o.outdated]), [[3, false], [4, true]]);
+});
+
+test("outcome: refused over the limit, after a failure, and with one side only", async () => {
+  const { versionId } = await start({ costLimitUsd: 0.05, pauseAfter: 1 });
+  const events: string[] = [];
+  const estimate = (callModel: CallModel) => runOutcome({
+    db, callModel, userId, versionId, emit: (e) => { if (e.type === "refused") events.push(e.reason); },
+  });
+  const { callModel, requests } = fakeModel((request) => (request.schema?.name === "outcome" ? fails("busy") : undefined));
+  await runToPause(versionId, callModel);
+  await estimate(callModel);
+  assert.equal(requests.length, 2, "one side has not spoken");
+  await continueDebate(db, userId, versionId);
+  await runToPause(versionId, callModel);
+  const made = requests.length;
+  await estimate(callModel);
+  assert.deepEqual([requests.length, events], [made, ["cost_limit"]]);
+  await raiseCostLimit(db, userId, versionId, 1);
+  await estimate(callModel);
+  assert.deepEqual(events, ["cost_limit", "model_busy"]);
+  assert.equal((await view(versionId)).busy, false);
+});
+
+test("version 2 starts clean, and no model sees version 1", async () => {
+  const { discussionId, versionId } = await start({ topic: "Old secret topic" });
+  const first = fakeModel((request) => (request.schema ? undefined : Promise.resolve(answer("Old secret text"))));
+  await runToPause(versionId, first.callModel);
+  await addComment(db, userId, versionId, "Old secret comment");
+
+  const next = { ...inputs, topic: "Tea", maxWords: 80, personas: [inputs.personas[0], { ...inputs.personas[1], webSearch: true }] as typeof inputs.personas };
+  assert.equal(await createVersion(db, strangerId, discussionId, next), null);
+  assert.equal(await createVersion(db, userId, discussionId, next), 2);
+  let now = (await getDiscussionView(db, userId, discussionId))!;
+  assert.deepEqual([now.versionNumber, now.replicas.length, now.spentUsd, now.versionNumbers], [2, 0, 0, [1, 2]]);
+  assert.deepEqual(now.changes, [
+    { field: "topic", persona: null, before: "Old secret topic", after: "Tea" },
+    { field: "webSearch", persona: 1, before: false, after: true },
+    { field: "maxWords", persona: null, before: 100, after: 80 },
+  ]);
+  assert.ok(now.discussionSpentUsd > 0);
+
+  const second = fakeModel();
+  await continueDebate(db, userId, now.versionId);
+  now = await runToPause(now.versionId, second.callModel);
+  await runOutcome({ db, callModel: second.callModel, userId, versionId: now.versionId, emit: () => {} });
+  assert.ok(second.requests.length > 6);
+  assert.ok(!JSON.stringify(second.requests).includes("Old secret"));
+
+  const old = (await getDiscussionView(db, userId, discussionId, 1))!;
+  assert.equal(old.replicas[0].text, "Old secret text");
+  assert.equal(await getDiscussionView(db, userId, discussionId, 3), null);
+  assert.equal((await listDiscussions(db, userId)).filter((d) => d.id === discussionId).length, 1);
+  assert.deepEqual(
+    (await Promise.all([createVersion(db, userId, discussionId, next), createVersion(db, userId, discussionId, next)])).sort(),
+    [3, 4],
+  );
 });

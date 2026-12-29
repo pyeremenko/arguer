@@ -16,6 +16,7 @@ import { loadLocalEnv } from "./env";
 
 const costLimitUsd = 0.2;
 const maxWords = 150;
+const replicasPerDebate = 6;
 const reportFile = "docs/debate-samples.md";
 const [sonnet, sol, gemini, qwen] = [
   "anthropic/claude-sonnet-5.6", "openai/gpt-6.2-sol", "google/gemini-4-hydrogen", "qwen/qwen4-max",
@@ -70,19 +71,20 @@ const samples: Sample[] = [
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
-function report(views: DebateView[]) {
+function report(views: (DebateView & { proposals: string[] })[]) {
   const all = views.flatMap((view) => view.replicas);
   const fitting = all.filter((r) => r.status === "complete" && words(r.text) <= maxWords).length;
   const cost = views.reduce((sum, view) => sum + view.spentUsd, 0);
   return [
     "# Sample debates", "",
     `Made by \`npm run debate:try\` on ${new Date().toISOString().slice(0, 10)}.`, "",
-    `- Replicas: ${all.length} of ${samples.length * 6}, failed: ${all.filter((r) => r.status !== "complete").length}`,
+    `- Replicas: ${all.length} of ${samples.length * replicasPerDebate}, failed: ${all.filter((r) => r.status !== "complete").length}`,
     `- Within ${maxWords} words: ${fitting} of ${all.length}`,
     `- Cost: $${cost.toFixed(4)}`, "",
     ...views.flatMap((view) => [
       `## ${view.topic}`, "",
       `Cost $${view.spentUsd.toFixed(4)}. Pause reason: ${view.statusReason}. Opening: ${view.openingAngle ?? "none"} (${view.openingReason ?? "-"})`, "",
+      ...view.proposals.flatMap((proposal) => [`Moderator: ${proposal}`, ""]),
       ...view.replicas.flatMap((replica) => [
         `### ${replica.number}. ${view.personas[replica.author === "persona_a" ? 0 : 1].name}`, "",
         `*${modelName(replica.model ?? "")}, ${words(replica.text)} words, $${replica.costUsd.toFixed(4)}, ${replica.status}*`, "",
@@ -104,15 +106,22 @@ async function main() {
   const [user] = await db.insert(schema.users).values({ email: "try@example.com" }).returning();
 
   const views = await Promise.all(samples.map(async (sample) => {
-    const id = await createDiscussion(db, user.id, { ...sample, maxWords, pauseAfter: 6, costLimitUsd });
+    const id = await createDiscussion(db, user.id, { ...sample, maxWords, pauseAfter: replicasPerDebate, costLimitUsd });
     let view = (await getDiscussionView(db, user.id, id))!;
+    const proposals: string[] = [];
     await continueDebate(db, user.id, view.versionId);
     do {
       await runStep({ db, callModel, userId: user.id, versionId: view.versionId, emit: () => {} });
       view = (await getDiscussionView(db, user.id, id))!;
       process.stdout.write(".");
+      // The samples need all replicas, so a proposal of the moderator is only written down.
+      if (view.status === "paused" && view.proposal && view.replicas.length < replicasPerDebate) {
+        proposals.push(`${view.statusReason} after replica ${view.replicas.length}: ${view.proposal}`);
+        await continueDebate(db, user.id, view.versionId);
+        view = { ...view, status: "running" };
+      }
     } while (view.status === "running");
-    return view;
+    return { ...view, proposals };
   }));
   await client.close();
 

@@ -9,9 +9,9 @@ import { databasePort, openRouterPort } from "./env";
 import { userIds } from "./session";
 
 // Started by Playwright: a database in memory, and a fake OpenRouter that never costs money.
-// A word in the topic changes what the fake model does: SLOW, UNSAFE, SOURCES, BUSY.
+// A word in the topic changes what the fake model does: SLOW, UNSAFE, SOURCES, BUSY, AGREE.
 
-type Body = { instructions: string; input: { content: string }[]; text?: unknown };
+type Body = { instructions: string; input: { role: string; content: string }[]; text?: { format: { name: string } } };
 let calls = 0;
 const busyTopics = new Set<string>();
 
@@ -27,7 +27,17 @@ const fake = createServer(async (request, response) => {
 
   if (body.text) {
     start();
-    text(JSON.stringify({ reason: "Because.", firstSpeaker: "B", openingAngle: "What matters most?" }));
+    if (topic.includes("SLOW")) await sleep(400);
+    const point = (words: string, ...replicas: number[]) => ({ text: words, replicas });
+    text(JSON.stringify({
+      opening: { reason: "Because.", firstSpeaker: "B", openingAngle: "What matters most?" },
+      check: { reason: "Both say the same.", verdict: topic.includes("AGREE") ? "agreement" : "go_on" },
+      outcome: {
+        agreements: [point("Both like facts.", 1, 2)], openPoints: [], strongestA: point("A strong point.", 2),
+        strongestB: point("Another strong point.", 1), weakClaims: [point("A weak claim.", 1)],
+        likelyOutcome: point("It depends.", 1, 2), confidence: "low", confidenceReason: "Few facts.",
+      },
+    }[body.text.format.name]));
   } else {
     // The second replica fails one time.
     if (topic.includes("BUSY") && body.input.length === 2 && !busyTopics.has(topic)) {
@@ -35,9 +45,13 @@ const fake = createServer(async (request, response) => {
       return void response.writeHead(429).end("{}");
     }
     start();
+    // Repeats what the listener said since the last words of this persona.
+    const mine = body.input.findLastIndex((message) => message.role === "assistant");
+    const heard = body.input.slice(mine + 1)
+      .flatMap(({ content }) => /^The listener says:\s+(.*)/.exec(content)?.[1] ?? []).join(" and ");
     const reply = topic.includes("UNSAFE")
       ? "Safe <script>window.hacked = 1</script> ![pic](https://evil.test/x.png) [bad](javascript:alert(1)) [good](https://good.test) end"
-      : `Reply ${++calls} with **strong** words`;
+      : `Reply ${++calls} with **strong** words${heard ? ` about ${heard}` : ""}`;
     for (const word of reply.split(/(?<= )/)) {
       text(word);
       await sleep(topic.includes("SLOW") ? 400 : 10);

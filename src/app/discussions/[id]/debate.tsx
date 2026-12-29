@@ -2,17 +2,21 @@
 
 import { cn } from "cn";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
-import { ModelText } from "@/components/model-text";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { limits } from "@/lib/debate/inputs";
-import type { DebateView, ReplicaView, StepEvent } from "@/lib/debate/view";
+import type { DebateView, StatusReason, StepEvent } from "@/lib/debate/view";
 import { usd } from "@/lib/format";
 import { modelName } from "@/lib/openrouter/models";
 import { readEvents } from "@/lib/sse";
-import { controlDebate, type Control } from "../actions";
+import { addComment, controlDebate, editReplica, type Control } from "../actions";
+import { Outcomes } from "./outcome";
+import { Replica } from "./replica";
+import { Versions } from "./versions";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -44,22 +48,27 @@ export function Debate({ initial }: { initial: DebateView }) {
   const languageNames = new Intl.DisplayNames(useLocale(), { type: "language" });
   const [view, setView] = useState(initial);
   const [liveText, setLiveText] = useState("");
+  /** Why the last outcome estimate was not made. */
+  const [refused, setRefused] = useState<StatusReason | null>(null);
   /** This tab asks for replicas, or waits for one. */
-  const [active, setActive] = useState(initial.busy);
+  const [active, setActive] = useState<"debate" | "outcome" | null>(
+    initial.busy ? (initial.working === "outcome" ? "outcome" : "debate") : null,
+  );
   const [offline, setOffline] = useState(false);
   const mounted = useRef(true);
 
-  /** Asks for the next replica and shows it live. Gives the last state that came. */
-  async function step(): Promise<DebateView | "busy" | null> {
+  /** Asks for one piece of work and shows it live. Gives the last state that came. */
+  async function step(work: "next" | "outcome" = "next"): Promise<DebateView | "busy" | null> {
     let last: DebateView | null = null;
     setLiveText("");
-    const response = await fetch(`/api/versions/${view.versionId}/next`, { method: "POST" });
+    const response = await fetch(`/api/versions/${view.versionId}/${work}`, { method: "POST" });
     if (!response.ok || !response.body) return null;
     for await (const data of readEvents(response.body)) {
       if (!mounted.current) return null;
       const event = JSON.parse(data) as StepEvent | { type: "busy" };
       if (event.type === "busy") return "busy";
       if (event.type === "text") setLiveText((text) => text + event.text);
+      else if (event.type === "refused") setRefused(event.reason);
       else {
         last = event.view;
         setView(event.view);
@@ -71,8 +80,9 @@ export function Debate({ initial }: { initial: DebateView }) {
   const watch = () => watchVersion(view.versionId, () => mounted.current, setView);
 
   async function run() {
-    setActive(true);
+    setActive("debate");
     setOffline(false);
+    setRefused(null);
     while (mounted.current) {
       let next = await step().catch(() => null);
       // Another tab makes this replica. Show it, but leave the next one to that tab.
@@ -88,14 +98,14 @@ export function Debate({ initial }: { initial: DebateView }) {
       }
       if (next.status !== "running") break;
     }
-    setActive(false);
+    setActive(null);
   }
 
   useEffect(() => {
     mounted.current = true;
     // Opened while a replica is written: wait for it, but do not start a new one.
     if (initial.busy) {
-      void watchVersion(initial.versionId, () => mounted.current, setView).then(() => setActive(false));
+      void watchVersion(initial.versionId, () => mounted.current, setView).then(() => setActive(null));
     }
     return () => { mounted.current = false; };
   }, [initial]);
@@ -110,8 +120,52 @@ export function Debate({ initial }: { initial: DebateView }) {
     }
   }
 
+  async function estimate(newLimit?: number) {
+    if (newLimit !== undefined) await control("raise", newLimit);
+    setActive("outcome");
+    setOffline(false);
+    setRefused(null);
+    const last = await step("outcome").catch(() => null);
+    if (!last || last === "busy" || last.busy) {
+      const next = await watch();
+      if (!next) setOffline(true);
+      // The connection broke, and the state says that nothing was made.
+      else if (last !== "busy" && next.outcomes.length === view.outcomes.length) setRefused("model_failed");
+    }
+    setActive(null);
+  }
+
+  /** Shows the new state. False: it was not saved. */
+  async function save(change: Promise<DebateView | null>) {
+    const next = await change.catch(() => null);
+    if (next) {
+      setView(next);
+      setRefused(null);
+    }
+    return next !== null;
+  }
+
   const money = (value: number) => format.number(value, usd);
-  const stopping = active && view.status !== "running";
+  const estimating = active === "outcome";
+  const stopping = active === "debate" && view.status !== "running";
+  const canChange = !active && view.status !== "ready";
+  const proposed = view.statusReason?.startsWith("moderator_") && view.status === "paused";
+  const bothSpoke = (["persona_a", "persona_b"] as const).every((author) =>
+    view.replicas.some((replica) => replica.author === author && replica.status === "complete"));
+
+  function status() {
+    if (offline) return t("offline");
+    if (active) {
+      if (stopping) return t("stopping");
+      if (estimating) return t("estimating");
+      if (view.working === "check") return t("checking");
+      return t(view.replicas.length === 0 ? "opens" : "running");
+    }
+    if (refused) return t(refused === "cost_limit" ? "outcomeLimit" : `reasons.${refused}`);
+    if (view.status === "ready") return t("ready");
+    if (view.status === "ended") return t("ended");
+    return view.statusReason ? t(`reasons.${view.statusReason}`) : t("interrupted");
+  }
 
   return (
     <article className="grid gap-5">
@@ -133,6 +187,15 @@ export function Debate({ initial }: { initial: DebateView }) {
             ))}
           </div>
         </details>
+        <Versions view={view} />
+        {canChange && (
+          <Link
+            href={`/discussions/${view.discussionId}/new?from=${view.versionNumber}`}
+            className={cn(buttonVariants({ variant: "outline" }), "justify-self-start")}
+          >
+            {t("newVersion")}
+          </Link>
+        )}
       </header>
 
       {view.openingAngle && (
@@ -148,29 +211,47 @@ export function Debate({ initial }: { initial: DebateView }) {
             replica={replica}
             name={replica.author === "user" ? t("you") : view.personas[replica.author === "persona_a" ? 0 : 1].name}
             text={replica.status === "streaming" ? liveText : replica.text}
+            laterCount={view.replicas.filter((other) => other.number > replica.number).length}
+            onEdit={canChange && replica.author !== "user" && replica.status === "complete"
+              ? (text, later) => save(editReplica(view.versionId, replica.id, text, later))
+              : undefined}
           />
         ))}
       </ol>
 
+      <Outcomes view={view} />
+
+      {canChange && <CommentForm onSend={(text) => save(addComment(view.versionId, text))} />}
+
       <section aria-label={t("controls")} className="sticky bottom-0 grid gap-3 border-t bg-background py-4">
         <p role="status" className="text-sm">
-          {offline ? t("offline")
-            : active ? t(stopping ? "stopping" : view.replicas.length === 0 ? "opens" : "running")
-            : view.status === "ready" ? t("ready")
-            : view.status === "ended" ? t("ended")
-            : view.statusReason ? t(`reasons.${view.statusReason}`)
-            : t("interrupted")}
+          {status()}
         </p>
+        {proposed && !active && !refused && view.proposal && <p className="text-sm text-muted-foreground wrap-anywhere">{view.proposal}</p>}
         <div className="flex flex-wrap items-end gap-2">
           {active ? (
-            <Button size="lg" variant="outline" disabled={stopping} onClick={() => control("pause")}>{t("pause")}</Button>
-          ) : view.statusReason === "cost_limit" ? (
-            <RaiseLimit view={view} onRaise={(limit) => control("continue", limit)} />
+            !estimating && <Button size="lg" variant="outline" disabled={stopping} onClick={() => control("pause")}>{t("pause")}</Button>
+          ) : refused === "cost_limit" ? (
+            <>
+              <RaiseLimit view={view} label={t("raiseAndEstimate")} onRaise={estimate} />
+              <Button size="lg" variant="ghost" onClick={() => setRefused(null)}>{t("cancel")}</Button>
+            </>
           ) : (
-            <Button size="lg" onClick={() => control("continue")}>{t(view.status === "ready" ? "start" : "continue")}</Button>
-          )}
-          {!active && (view.status === "paused" || view.status === "running") && (
-            <Button size="lg" variant="outline" onClick={() => control("end")}>{t("stop")}</Button>
+            <>
+              {view.statusReason === "cost_limit" && view.status === "paused" ? (
+                <RaiseLimit view={view} label={t("raise")} onRaise={(limit) => control("continue", limit)} />
+              ) : (
+                <Button size="lg" onClick={() => control("continue")}>
+                  {t(view.status === "ready" ? "start" : proposed ? "continueAnyway" : "continue")}
+                </Button>
+              )}
+              {(view.status === "paused" || view.status === "running") && (
+                <Button size="lg" variant="outline" onClick={() => control("end")}>{t(proposed ? "endDebate" : "stop")}</Button>
+              )}
+              {canChange && bothSpoke && (
+                <Button size="lg" variant="outline" onClick={() => estimate()}>{t("estimate")}</Button>
+              )}
+            </>
           )}
           <span className="ml-auto text-sm text-muted-foreground tabular-nums">
             {t("cost", { spent: money(view.spentUsd), limit: money(view.costLimitUsd) })}
@@ -181,7 +262,7 @@ export function Debate({ initial }: { initial: DebateView }) {
   );
 }
 
-function RaiseLimit({ view, onRaise }: { view: DebateView; onRaise: (limit: number) => void }) {
+function RaiseLimit({ view, label, onRaise }: { view: DebateView; label: string; onRaise: (limit: number) => void }) {
   const t = useTranslations("debate");
   const { max } = limits.costLimitUsd;
   const [value, setValue] = useState(() => Math.min(max, view.costLimitUsd * 2).toFixed(2));
@@ -196,46 +277,38 @@ function RaiseLimit({ view, onRaise }: { view: DebateView; onRaise: (limit: numb
         <Label htmlFor="new-limit">{t("newLimit", { max })}</Label>
         <Input id="new-limit" inputMode="decimal" className="w-28" value={value} onChange={(e) => setValue(e.target.value)} />
       </div>
-      <Button type="submit" size="lg" disabled={!(limit > view.costLimitUsd && limit <= max)}>{t("raise")}</Button>
+      <Button type="submit" size="lg" disabled={!(limit > view.costLimitUsd && limit <= max)}>{label}</Button>
     </form>
   );
 }
 
-function Replica({ replica, name, text }: { replica: ReplicaView; name: string; text: string }) {
+function CommentForm({ onSend }: { onSend: (text: string) => Promise<boolean> }) {
   const t = useTranslations("debate");
-  const format = useFormatter();
-  const cost = format.number(replica.costUsd, usd);
+  const [text, setText] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [pending, startTransition] = useTransition();
   return (
-    <li
-      className={cn(
-        "grid gap-2 rounded-xl border p-4",
-        replica.author === "persona_a" && "mr-6 bg-sky-50 sm:mr-16 dark:bg-sky-950/40",
-        replica.author === "persona_b" && "ml-6 bg-amber-50 sm:ml-16 dark:bg-amber-950/30",
-        replica.status === "failed" && "border-dashed opacity-70",
-      )}
+    <form
+      className="grid gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        startTransition(async () => {
+          const saved = await onSend(text);
+          setFailed(!saved);
+          if (saved) setText("");
+        });
+      }}
     >
-      <h2 className="font-semibold wrap-anywhere">
-        <span className="mr-2 font-normal text-muted-foreground tabular-nums">{replica.number}</span>{name}
-      </h2>
-      {text ? <ModelText>{text}</ModelText> : replica.status === "streaming" && <p className="text-muted-foreground">{t("thinking")}</p>}
-      {replica.status === "failed" && <p className="text-sm text-destructive">{t("unfinished")}</p>}
-      {replica.sources.length > 0 && (
-        <div className="text-sm">
-          <h3 className="font-medium">{t("sources")}</h3>
-          <ul className="grid gap-1">
-            {replica.sources.map((source) => (
-              <li key={source.url} className="wrap-anywhere">
-                <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className="underline underline-offset-4">{source.title}</a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <p className="text-xs text-muted-foreground tabular-nums">
-        {replica.model && modelName(replica.model)}
-        {replica.status !== "streaming" && replica.author !== "user" &&
-          ` · ${replica.costIsEstimate ? t("costAtMost", { cost }) : cost}`}
-      </p>
-    </li>
+      <Label htmlFor="comment">{t("comment")}</Label>
+      <Textarea
+        id="comment" rows={2} maxLength={limits.comment} aria-describedby="comment-hint"
+        value={text} onChange={(event) => setText(event.target.value)}
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" variant="outline" disabled={pending || !text.trim()}>{t("addComment")}</Button>
+        <span id="comment-hint" className="text-sm text-muted-foreground">{t("commentHint")}</span>
+      </div>
+      {failed && <p role="alert" className="text-sm text-destructive">{t("notSaved")}</p>}
+    </form>
   );
 }

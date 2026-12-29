@@ -16,7 +16,8 @@
     "setup:check": "tsx scripts/check-setup.ts",
     "openrouter:probe": "tsx scripts/openrouter-probe.ts",
     "db:migrate:production": "tsx scripts/migrate.ts production",
-    "debate:try": "tsx scripts/debate-try.ts"
+    "debate:try": "tsx scripts/debate-try.ts",
+    "moderator:try": "tsx scripts/moderator-try.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

@@ -73,7 +73,9 @@
       "model": "This model is not available.",
       "sameName": "The personas need different names.",
       "whole": "Please enter a whole number."
-    }
+    },
+    "versionTitle": "New version",
+    "versionHint": "The form has the inputs of version {number}. The new version starts clean: the personas never see an older one."
   },
   "debate": {
     "inputs": "{language}, up to {words} words, pause after {replicas}",
@@ -100,6 +102,34 @@
     "thinking": "Thinking...",
     "unfinished": "This replica is not finished. Continue makes it again.",
     "sources": "Sources",
+    "checking": "The moderator checks the debate.",
+    "estimating": "The outcome is being estimated. This can take a minute.",
+    "outcomeLimit": "The estimate could go over the cost limit.",
+    "edit": "Edit",
+    "editReplica": "Edit replica {number}",
+    "edited": "Edited. Show the original text",
+    "newText": "New text",
+    "save": "Save",
+    "cancel": "Cancel",
+    "notSaved": "It was not saved. Reload the page and try again.",
+    "laterQuestion": "There are later replicas: {count}. They answered the old text. What to do with them?",
+    "laterKeep": "Keep",
+    "laterRemove": "Remove, and continue from this replica",
+    "comment": "Your comment or question",
+    "commentHint": "Both personas answer it after you continue.",
+    "addComment": "Add comment",
+    "continueAnyway": "Continue anyway",
+    "endDebate": "End the debate",
+    "estimate": "Estimate outcome",
+    "raiseAndEstimate": "Raise and estimate",
+    "newVersion": "New version",
+    "version": "Version",
+    "versions": "Versions",
+    "allVersions": "All versions: {cost}",
+    "noChanges": "The inputs are the same as in the version before.",
+    "changes": "Changes since the version before: {count}",
+    "on": "on",
+    "off": "off",
     "reasons": {
       "turn_limit": "Pause. Do you want to continue?",
       "cost_limit": "Pause: the next replica could go over the cost limit.",
@@ -109,8 +139,30 @@
       "model_unavailable": "This model is not available now.",
       "model_timeout": "The model took too long.",
       "model_cut": "The model did not finish its answer.",
-      "model_failed": "The model did not answer correctly."
+      "model_failed": "The model did not answer correctly.",
+      "edited": "You edited a replica. Do you want to continue?",
+      "moderator_agreement": "The moderator proposes to end: the personas agree.",
+      "moderator_dead_end": "The moderator proposes to end: this is a dead end.",
+      "moderator_repetition": "The moderator proposes to end: the debate repeats itself."
     }
+  },
+  "outcome": {
+    "title": "Outcome estimates",
+    "after": "Outcome estimate after replica {number}",
+    "outdated": "out of date",
+    "opinion": "This is the opinion of a model ({model}), not proof. It can be wrong.",
+    "likely": "Likely outcome",
+    "confidence": {
+      "low": "Low confidence.",
+      "medium": "Medium confidence.",
+      "high": "High confidence."
+    },
+    "agreements": "Where they agree",
+    "openPoints": "What is still open",
+    "strongest": "Strongest arguments",
+    "weakClaims": "Claims without good evidence",
+    "none": "None.",
+    "replicas": "replicas"
   },
   "notFound": {
     "title": "Page not found",
