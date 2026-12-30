@@ -1,7 +1,7 @@
 # debate-page Specification
 
 ## Purpose
-How the user reads and controls one debate.
+This capability describes how the user reads and controls one debate. See the development plan.
 
 ## Requirements
 
