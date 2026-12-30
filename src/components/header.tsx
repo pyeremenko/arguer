@@ -19,7 +19,7 @@ export async function Header() {
     <header className="border-b">
       <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3">
         <Link href="/" className="mr-auto text-lg font-semibold">{app("name")}</Link>
-        <form action={setLocale} role="group" aria-label={t("language")} className="flex gap-1">
+        <form action={setLocale} aria-label={t("language")} className="flex gap-1">
           {locales.map((locale) => (
             <Button
               key={locale}

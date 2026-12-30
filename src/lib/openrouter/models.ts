@@ -13,7 +13,9 @@ export const personaModels: Model[] = [
   sol,
   { id: "google/gemini-4-hydrogen", name: "Gemini 4 Hydrogen", inputPrice: 1.5, outputPrice: 7.5 },
   { id: "qwen/qwen4-max", name: "Qwen4 Max", inputPrice: 1.5, outputPrice: 4.5 },
-  { id: "mistralai/mistral-5-flash", name: "Mistral 5 Flash", inputPrice: 0.1, outputPrice: 0.3 },
+  // Its cheapest host trains on our texts, and the privacy setting of OpenRouter blocks that one.
+  // So the limit must fit the private host, which costs more.
+  { id: "mistralai/mistral-5-flash", name: "Mistral 5 Flash", inputPrice: 0.21, outputPrice: 0.6 },
   { id: "deepseek/deepseek-v4.1-flash-1214", name: "DeepSeek V4.1 Flash", inputPrice: 0.1, outputPrice: 0.4 },
 ];
 

@@ -4,16 +4,18 @@ import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { users } from "../src/db/schema";
-import { databasePort, openRouterPort } from "./env";
-import { userIds } from "./session";
+import { discussions, users, versions } from "../src/db/schema";
+import { brokenEmail, databasePort, openRouterPort } from "./env";
+import { brokenDiscussionId, userIds } from "./session";
 
 // Started by Playwright: a database in memory, and a fake OpenRouter that never costs money.
-// A word in the topic changes what the fake model does: SLOW, UNSAFE, SOURCES, BUSY, AGREE.
+// A word in the topic changes what the fake model does: SLOW, UNSAFE, SOURCES, AGREE.
+// BUSY, GONE, NOCREDIT and BROKEN make the second replica fail one time.
 
 type Body = { instructions: string; input: { role: string; content: string }[]; text?: { format: { name: string } } };
 let calls = 0;
-const busyTopics = new Set<string>();
+const failedTopics = new Set<string>();
+const failures = { BUSY: 429, GONE: 404, NOCREDIT: 402, BROKEN: 0 };
 
 const fake = createServer(async (request, response) => {
   if (request.url === "/health") return void response.end("ok");
@@ -41,9 +43,14 @@ const fake = createServer(async (request, response) => {
     }[body.text.format.name]));
   } else {
     // The second replica fails one time.
-    if (topic.includes("BUSY") && body.input.length === 2 && !busyTopics.has(topic)) {
-      busyTopics.add(topic);
-      return void response.writeHead(429).end("{}");
+    const failure = Object.entries(failures).find(([word]) => topic.includes(word));
+    if (failure && body.input.length === 2 && !failedTopics.has(topic)) {
+      failedTopics.add(topic);
+      if (failure[1]) return void response.writeHead(failure[1]).end("{}");
+      start();
+      text("Half of a reply");
+      await sleep(100);
+      return void response.destroy();
     }
     start();
     // Repeats what the listener said since the last words of this persona.
@@ -70,6 +77,12 @@ async function main() {
   const db = drizzle(client);
   await migrate(db, { migrationsFolder: "drizzle" });
   await db.insert(users).values(Object.entries(userIds).map(([email, id]) => ({ email, id })));
+  const id = brokenDiscussionId;
+  await db.insert(discussions).values({ id, ownerId: userIds[brokenEmail], title: "Broken" });
+  await db.insert(versions).values({
+    discussionId: id, number: 1, topic: "Broken", language: "en", personas: [null, null] as never,
+    maxWords: 100, pauseAfter: 2, costLimitUsd: 1,
+  });
   await new PGLiteSocketServer({ db: client, port: databasePort, host: "127.0.0.1", maxConnections: 20 }).start();
   fake.listen(openRouterPort, "127.0.0.1");
 }

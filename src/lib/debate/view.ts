@@ -4,7 +4,7 @@ import type { OutcomeResult } from "./moderator";
 
 /** Why a debate does not run. The texts are in messages/*.json, under "debate.reasons". */
 export const statusReasons = [
-  "turn_limit", "cost_limit", "user", "edited",
+  "turn_limit", "cost_limit", "user", "edited", "other_running",
   "moderator_agreement", "moderator_dead_end", "moderator_repetition",
   "model_busy", "model_no_credit", "model_unavailable", "model_timeout", "model_cut", "model_failed",
 ] as const;

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { assessments, llmCalls, replicas, versions } from "../../db/schema";
 import type { Db } from "../../db/types";
+import { log } from "../log";
 import { highestCostUsd } from "../openrouter/cost";
 import { ModelError, type CallModel, type ModelAnswer, type ModelRequest } from "../openrouter/types";
 import {
@@ -11,7 +12,7 @@ import {
 import {
   openingRequest, otherPersona, readOpening, replicaRequest, type PersonaAuthor,
 } from "./prompts";
-import { getVersionView, lockVersion } from "./store";
+import { getVersionView, lockUser, lockVersion } from "./store";
 import type { StatusReason, StepEvent } from "./view";
 
 /** For the opening and the check. */
@@ -71,6 +72,7 @@ async function checkIsDue(tx: Db, versionId: string, spoken: TranscriptReplica[]
  */
 async function claim(db: Db, userId: string, versionId: string): Promise<Claim> {
   return db.transaction(async (tx) => {
+    const { otherIsBusy } = await lockUser(tx, userId, versionId);
     const row = await lockVersion(tx, userId, versionId);
     if (!row || row.version.status !== "running") return { kind: "stopped" };
     if (row.busy) return { kind: "busy" };
@@ -83,6 +85,7 @@ async function claim(db: Db, userId: string, versionId: string): Promise<Claim> 
         .where(eq(versions.id, versionId));
       return { kind: "stopped" };
     };
+    if (otherIsBusy) return pause("other_running");
     const callId = randomUUID();
     const rows = await readReplicas(tx, versionId);
     const spoken = spokenOf(rows);
@@ -159,6 +162,12 @@ async function finish(
   });
 }
 
+/** A busy model is normal. The other kinds need the owner, for example to add credit. */
+function logFailure(what: string, { kind, message }: ModelError) {
+  const passes = kind === "busy" || kind === "timeout" || kind === "cut";
+  log(passes ? "WARNING" : "ERROR", `${what} failed (${kind}): ${message}`);
+}
+
 function asModelError(error: unknown): ModelError {
   if (error instanceof ModelError) return error;
   return new ModelError("failed", (error as Error).message, {
@@ -177,11 +186,11 @@ async function askForJson<T>(
     await settle(db, work.callId, answer);
     const value = read(answer.text);
     if (value) return { value };
-    console.error(`The ${name} does not fit the schema`);
+    log("WARNING", `The ${name} does not fit the schema`);
     return { failed: "failed" };
   } catch (error) {
     const failure = asModelError(error);
-    console.error(`The ${name} failed (${failure.kind}): ${failure.message}`);
+    logFailure(`The ${name}`, failure);
     await settle(db, work.callId, failure.partial);
     return { failed: failure.kind };
   }
@@ -219,7 +228,7 @@ async function makeReplica(
     answer = await callModel(work.request, { timeoutMs: longTimeoutMs, onText });
   } catch (error) {
     failure = asModelError(error);
-    console.error(`Replica failed (${failure.kind}): ${failure.message}`);
+    logFailure("A replica", failure);
     answer = failure.partial;
   }
   await settle(db, work.callId, answer);
@@ -282,6 +291,7 @@ export async function runOutcome(options: {
 }): Promise<"busy" | "done"> {
   const { db, callModel, userId, versionId, emit } = options;
   const work = await db.transaction(async (tx) => {
+    const { otherIsBusy } = await lockUser(tx, userId, versionId);
     const row = await lockVersion(tx, userId, versionId);
     if (row?.busy) return "busy" as const;
     const spoken = spokenOf(await readReplicas(tx, versionId));
@@ -291,6 +301,7 @@ export async function runOutcome(options: {
     if (row.version.status === "running") {
       await tx.update(versions).set({ status: "paused", statusReason: "user" }).where(eq(versions.id, versionId));
     }
+    if (otherIsBusy) return "other_running" as const;
     const callId = randomUUID();
     const request = outcomeRequest(row.version, spoken);
     const paid = await reserve(tx, userId, row.version, { id: callId, purpose: "outcome", request });
@@ -303,8 +314,8 @@ export async function runOutcome(options: {
   };
   await emitView();
   if (!work) return "done";
-  if (work === "cost_limit") {
-    emit({ type: "refused", reason: "cost_limit" });
+  if (typeof work === "string") {
+    emit({ type: "refused", reason: work });
     return "done";
   }
   const outcome = await askForJson(db, callModel, work, longTimeoutMs, (text) => readOutcome(text, work.spoken));

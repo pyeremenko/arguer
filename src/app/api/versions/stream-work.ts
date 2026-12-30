@@ -3,11 +3,15 @@ import { getDb } from "@/db";
 import type { runStep } from "@/lib/debate/engine";
 import { getVersionView } from "@/lib/debate/store";
 import type { StepEvent } from "@/lib/debate/view";
+import { errorText, log } from "@/lib/log";
 import { callModel } from "@/lib/openrouter";
 import { getUser } from "@/lib/session";
 
 /** Does one piece of work on a version and sends its events live. "busy" means that another request works on it. */
-export async function streamWork(params: Promise<{ id: string }>, run: typeof runStep) {
+export async function streamWork(request: Request, params: Promise<{ id: string }>, run: typeof runStep) {
+  // Each request can cost money, so another website must not send one with the cookie of the user.
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin") return Response.json({ error: "forbidden" }, { status: 403 });
   const user = await getUser();
   if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
   const db = getDb();
@@ -31,7 +35,7 @@ export async function streamWork(params: Promise<{ id: string }>, run: typeof ru
   const work = run({ db, callModel, userId: user.id, versionId, emit })
     .then((result) => { if (result === "busy") emit({ type: "busy" }); })
     // The page sees a stream without a last state and asks for it.
-    .catch((error: Error) => console.error("Work failed:", error.message))
+    .catch((error: Error) => log("ERROR", `Work failed: ${errorText(error)}`))
     .finally(() => {
       clearInterval(keepAlive);
       controller?.close();

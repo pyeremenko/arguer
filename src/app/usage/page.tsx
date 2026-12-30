@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { getFormatter, getTranslations } from "next-intl/server";
+import { getDb } from "@/db";
+import { isOwnerEmail } from "@/lib/access";
+import { listUsage } from "@/lib/debate/store";
+import { usd } from "@/lib/format";
+import { requireUser } from "@/lib/session";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getTranslations("usage"))("title") };
+}
+
+/** For the owner, who pays. Shows no topics and no texts. */
+export default async function UsagePage() {
+  if (!isOwnerEmail((await requireUser()).email)) notFound();
+  const [t, format, rows] = await Promise.all([getTranslations("usage"), getFormatter(), listUsage(getDb())]);
+  const total = (key: "monthUsd" | "totalUsd") => rows.reduce((sum, row) => sum + row[key], 0);
+  const money = (value: number) => <td className="p-3 text-right tabular-nums">{format.number(value, usd)}</td>;
+  return (
+    <>
+      <h1 className="text-2xl font-semibold">{t("title")}</h1>
+      <p className="text-sm text-muted-foreground">{t("hint")}</p>
+      <div className="rounded-xl border">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b text-left">
+              <th scope="col" className="p-3 font-medium">{t("user")}</th>
+              <th scope="col" className="p-3 text-right font-medium">{t("month")}</th>
+              <th scope="col" className="p-3 text-right font-medium">{t("total")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} className="border-b">
+                <th scope="row" className="p-3 text-left font-normal wrap-anywhere">
+                  {row.email}
+                  <span className="block text-muted-foreground">{t("debates", { number: row.discussions })}</span>
+                </th>
+                {money(row.monthUsd)}{money(row.totalUsd)}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="font-medium">
+              <th scope="row" className="p-3 text-left font-medium">{t("all")}</th>
+              {money(total("monthUsd"))}{money(total("totalUsd"))}
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </>
+  );
+}

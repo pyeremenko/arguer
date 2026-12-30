@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, ne, sql } from "drizzle-orm";
-import { assessments, discussions, llmCalls, replicas, versions } from "../../db/schema";
+import { assessments, discussions, llmCalls, replicas, users, versions } from "../../db/schema";
 import type { Db } from "../../db/types";
 import { inputChanges, limits, type DebateInputs } from "./inputs";
 import type { CheckResult, OutcomeResult } from "./moderator";
@@ -125,6 +125,20 @@ export async function lockVersion(tx: Db, userId: string, versionId: string) {
     .where(and(eq(versions.id, versionId), eq(discussions.ownerId, userId)))
     .for("update", { of: versions });
   return row ?? null;
+}
+
+/**
+ * True while a model works on another debate of this user. The lock on the user makes two
+ * debates that start together wait for each other. Call it before lockVersion.
+ */
+export async function lockUser(tx: Db, userId: string, versionId: string) {
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("no key update");
+  const [other] = await tx
+    .select({ id: versions.id }).from(versions)
+    .innerJoin(discussions, eq(discussions.id, versions.discussionId))
+    .where(and(eq(discussions.ownerId, userId), sql`${versions.id}::text <> ${versionId}`, busySql))
+    .limit(1);
+  return { otherIsBusy: other !== undefined };
 }
 
 /**
@@ -262,7 +276,7 @@ export async function listDiscussions(db: Db, userId: string) {
   const latest = db.$with("latest").as(
     db
       .selectDistinctOn([versions.discussionId], {
-        discussionId: versions.discussionId, status: versions.status, language: versions.language,
+        discussionId: versions.discussionId, status: versions.status, busy: sql<boolean>`${busySql}`.as("busy"),
       })
       .from(versions)
       .orderBy(versions.discussionId, desc(versions.number)),
@@ -281,7 +295,8 @@ export async function listDiscussions(db: Db, userId: string) {
       id: discussions.id,
       title: discussions.title,
       createdAt: discussions.createdAt,
-      status: latest.status,
+      // A debate that says "running" without a model was interrupted.
+      status: sql<DebateView["status"] | "interrupted">`case when ${latest.status} = 'running' and not ${latest.busy} then 'interrupted' else ${latest.status}::text end`,
       costUsd: sql`coalesce(${cost.usd}, 0)`.mapWith(Number),
     })
     .from(discussions)
@@ -303,4 +318,30 @@ export async function renameDiscussion(db: Db, userId: string, id: string, title
 export async function deleteDiscussion(db: Db, userId: string, id: string) {
   if (!isUuid(id)) return;
   await db.delete(discussions).where(ownDiscussion(userId, id));
+}
+
+/** What every user costs. Deleted discussions still count. The month is the calendar month in UTC. */
+export async function listUsage(db: Db) {
+  const monthStart = sql`date_trunc('month', now() at time zone 'utc') at time zone 'utc'`;
+  const cost = db.$with("cost").as(
+    db
+      .select({
+        userId: llmCalls.userId,
+        total: sql<string>`sum(${llmCalls.costUsd})`.as("total"),
+        month: sql<string>`coalesce(sum(${llmCalls.costUsd}) filter (where ${llmCalls.createdAt} >= ${monthStart}), 0)`.as("month"),
+      })
+      .from(llmCalls).groupBy(llmCalls.userId),
+  );
+  return db
+    .with(cost)
+    .select({
+      id: users.id,
+      email: users.email,
+      discussions: sql`(select count(*) from ${discussions} where ${discussions.ownerId} = ${users.id})`.mapWith(Number),
+      totalUsd: sql`coalesce(${cost.total}, 0)`.mapWith(Number),
+      monthUsd: sql`coalesce(${cost.month}, 0)`.mapWith(Number),
+    })
+    .from(users)
+    .leftJoin(cost, eq(cost.userId, users.id))
+    .orderBy(desc(sql`coalesce(${cost.total}, 0)`), asc(users.email));
 }

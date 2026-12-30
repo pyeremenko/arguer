@@ -12,6 +12,12 @@ export function isAllowedEmail(
   return allowed.includes(normalizeEmail(email));
 }
 
+/** The first email on the list is the owner, who pays and sees the costs. */
+export function isOwnerEmail(email: string, list = process.env.ALLOWED_EMAILS): boolean {
+  const owner = normalizeEmail((list ?? "").split(",")[0]);
+  return owner !== "" && normalizeEmail(email) === owner;
+}
+
 export function maySignIn(
   profile: { email?: string | null; email_verified?: boolean | null } | undefined,
   list = process.env.ALLOWED_EMAILS,

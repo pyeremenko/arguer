@@ -9,7 +9,7 @@ import { ModelError, type CallModel, type ModelRequest } from "../openrouter/typ
 import { runOutcome, runStep } from "./engine";
 import {
   addComment, continueDebate, createDiscussion, createVersion, deleteDiscussion, editReplica, endDebate, getDiscussionView, getVersionView,
-  listDiscussions, pauseDebate, raiseCostLimit, renameDiscussion,
+  listDiscussions, listUsage, pauseDebate, raiseCostLimit, renameDiscussion,
 } from "./store";
 import type { DebateView, StepEvent } from "./view";
 
@@ -415,4 +415,52 @@ test("version 2 starts clean, and no model sees version 1", async () => {
     (await Promise.all([createVersion(db, userId, discussionId, next), createVersion(db, userId, discussionId, next)])).sort(),
     [3, 4],
   );
+});
+
+test("one user runs one debate at a time", async () => {
+  const [one, two] = [await start(), await start()];
+  const { callModel, requests } = fakeModel((request) => (request.schema ? undefined : (async () => {
+    const made = requests.length;
+    await step(two.versionId, callModel);
+    const events: StepEvent[] = [];
+    await runOutcome({ db, callModel, userId, versionId: two.versionId, emit: (e) => events.push(e) });
+    assert.equal(requests.length, made, "no call for the second debate");
+    return answer("Done");
+  })()));
+  await step(one.versionId, callModel);
+  let other = await view(two.versionId);
+  assert.deepEqual([other.status, other.statusReason], ["paused", "other_running"]);
+
+  // Another user is not blocked.
+  const theirs = await createDiscussion(db, strangerId, inputs);
+  const { versionId } = (await getDiscussionView(db, strangerId, theirs))!;
+  await continueDebate(db, strangerId, versionId);
+  await runStep({ db, callModel: fakeModel().callModel, userId: strangerId, versionId, emit: () => {} });
+  assert.equal((await getVersionView(db, strangerId, versionId))!.replicas.length, 1);
+
+  await continueDebate(db, userId, two.versionId);
+  other = await runToPause(two.versionId, fakeModel().callModel);
+  assert.deepEqual([other.statusReason, other.replicas.length], ["turn_limit", 4]);
+});
+
+test("two debates that start together: only one gets a model", async () => {
+  const [one, two] = [await start(), await start()];
+  const { callModel } = fakeModel();
+  await Promise.all([step(one.versionId, callModel), step(two.versionId, callModel)]);
+  const states = [await view(one.versionId), await view(two.versionId)];
+  assert.equal(states.filter((v) => v.statusReason === "other_running").length, 1);
+});
+
+test("the list says when a debate was interrupted, and the costs outlive a discussion", async () => {
+  const { discussionId, versionId } = await start();
+  await step(versionId, fakeModel().callModel);
+  assert.equal((await listDiscussions(db, userId)).find((d) => d.id === discussionId)!.status, "interrupted");
+  const mine = async () => (await listUsage(db)).find((row) => row.id === userId)!;
+  const before = await mine();
+  assert.ok(before.totalUsd > 0 && before.monthUsd === before.totalUsd);
+  await deleteDiscussion(db, userId, discussionId);
+  const after = await mine();
+  assert.deepEqual([after.totalUsd, after.discussions], [before.totalUsd, before.discussions - 1]);
+  await db.update(schema.llmCalls).set({ createdAt: sql`now() - interval '40 days'` }).where(eq(schema.llmCalls.userId, userId));
+  assert.equal((await mine()).monthUsd, 0);
 });

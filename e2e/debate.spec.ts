@@ -1,29 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { strangerEmail } from "./env";
-import { signInAs } from "./session";
+import { create, names, replicas, unique } from "./debate";
+import { newTester, signInAs } from "./session";
 
-test.beforeEach(({ context }) => signInAs(context));
-
-let count = 0;
-/** Tests share one user, so every topic is different. */
-const unique = (topic: string) => `${topic} ${test.info().project.name} ${Date.now()}-${count++}`;
-
-async function create(page: Page, topic: string, { pauseAfter = "2", costLimit = "1" } = {}) {
-  await page.goto("/discussions/new");
-  await page.getByLabel("Topic").fill(topic);
-  for (const [i, name] of ["Ada", "Bob"].entries()) {
-    const persona = page.getByRole("group", { name: i === 0 ? "First persona" : "Second persona" });
-    await persona.getByLabel("Name").fill(name);
-    await persona.getByLabel("Role").fill("Expert");
-    await persona.getByLabel("Point of view").fill(i === 0 ? "Yes" : "No");
-  }
-  await page.getByLabel("Pause after replicas").fill(pauseAfter);
-  await page.getByLabel("Cost limit").fill(costLimit);
-  await page.getByRole("button", { name: "Create" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: topic })).toBeVisible();
-}
-const replicas = (page: Page) => page.getByRole("article").locator("ol > li");
-const names = (page: Page) => page.getByRole("article").getByRole("heading", { level: 2 });
+test.beforeEach(({ context }) => signInAs(context, newTester()));
 
 test("a full debate: start, pause, continue, stop", async ({ page }) => {
   await create(page, unique("Coffee"));
@@ -66,6 +46,9 @@ test("a reload in the middle waits for the replica and spends nothing more", asy
   await page.reload();
   await expect(replicas(page).first()).toContainText("words", { timeout: 10_000 });
   await expect(page.getByRole("status")).toHaveText("The debate was interrupted.");
+  await page.goto("/");
+  await expect(page.getByRole("listitem")).toContainText("Interrupted");
+  await page.goBack();
   await page.waitForTimeout(500);
   await expect(replicas(page)).toHaveCount(1);
 });
@@ -84,15 +67,24 @@ test("a broken connection does not lose the replica", async ({ page }) => {
   await expect(names(page)).toHaveText(["1Bob", "2Ada"]);
 });
 
-test("a busy model pauses, and Continue makes the replica again", async ({ page }) => {
-  await create(page, unique("BUSY"));
-  await page.getByRole("button", { name: "Start" }).click();
-  await expect(page.getByRole("status")).toContainText("The model is busy");
-  await expect(replicas(page).nth(1)).toContainText("not finished");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("status")).toHaveText("Pause. Do you want to continue?");
-  await expect(names(page)).toHaveText(["1Bob", "2Ada"]);
-});
+for (const [word, message] of [
+  ["BUSY", "The model is busy. Try again in a minute."],
+  ["GONE", "This model is not available now. Try again later, or make a new version with another model."],
+  ["NOCREDIT", "The OpenRouter key has no credit left. Please tell the owner of the site."],
+  ["BROKEN", "The model did not answer correctly."],
+]) {
+  test(`${word}: a clear reason, and Try again makes the replica`, async ({ page }) => {
+    await create(page, unique(word));
+    await page.getByRole("button", { name: "Start" }).click();
+    await expect(page.getByRole("status")).toHaveText(message);
+    await expect(replicas(page).nth(1)).toContainText("not finished");
+    if (word === "BROKEN") await expect(replicas(page).nth(1)).toContainText("Half of a reply");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("status")).toHaveText("Pause. Do you want to continue?");
+    await expect(names(page)).toHaveText(["1Bob", "2Ada"]);
+    await expect(replicas(page).nth(1)).not.toContainText("Half");
+  });
+}
 
 test("the cost limit pauses, and a higher limit continues", async ({ page }) => {
   await create(page, unique("Money"), { costLimit: "0.05", pauseAfter: "4" });

@@ -31,6 +31,7 @@ The tests need no keys and no accounts. Browser tests start a database in memory
 | `npm run setup:check` | Says what is missing in `.env.local`. It prints no keys |
 | `npm run debate:try` | Runs 6 sample debates with real models for real money (at most $1.20) and writes `docs/debate-samples.md` |
 | `npm run moderator:try` | Tests the moderator on 6 written debates for real money (at most $0.50) and writes `docs/moderator-samples.md` |
+| `npm run quality:try` | Runs the 8 topics of the quality check for real money (at most $2.64) and writes a dated sheet in `docs/` for your scores. `npm run quality:try -- 1 7 8` runs only these topics |
 | `npm run openrouter:probe` | Tests OpenRouter for real money (at most $0.50) and writes `docs/openrouter-findings.md` |
 
 ## Production
@@ -46,6 +47,18 @@ npm run db:migrate:production
 The command takes the address only from `.env.production`, prints the database host first, and stops if the host is the same as in `.env.local`.
 
 Next.js also reads `.env.production` when you run `npm run build` or `npm start` on your computer. `.env.local` wins there, so keep every value filled in it.
+
+Push to `main` first. GitHub runs all checks (`.github/workflows/check.yml`). When they are green, push to `release`: Firebase then deploys it at once, without waiting for the checks.
+
+## Who sees what
+
+- `ALLOWED_EMAILS` decides who can sign in. The first email is the owner, who also sees "Costs" (`/usage`): the cost of each user, without topics or texts.
+- Each user can have one running debate at a time.
+- Server errors are JSON lines in the log, with `severity` ERROR and `app` "arguer". This query finds them in the Logs Explorer of Google Cloud, where you can also create an email alert from it:
+
+```
+resource.type="cloud_run_revision" AND severity>=ERROR AND jsonPayload.app="arguer"
+```
 
 ## How we plan changes
 

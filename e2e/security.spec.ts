@@ -1,0 +1,111 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { expect, test } from "@playwright/test";
+import { create, names, unique } from "./debate";
+import { allowedEmail, testEnv } from "./env";
+import { newTester, signInAs } from "./session";
+
+test("the whole journey, and no key ever reaches the browser", async ({ page, context }) => {
+  test.slow();
+  const secrets = [testEnv.OPENROUTER_API_KEY, testEnv.AUTH_SECRET, testEnv.DATABASE_URL, testEnv.OPENROUTER_BASE_URL];
+  const bodies: Promise<string>[] = [];
+  const cspErrors: string[] = [];
+  page.on("response", (response) => bodies.push(response.text().catch(() => "")));
+  page.on("console", (message) => { if (/Content Security Policy/i.test(message.text())) cspErrors.push(message.text()); });
+
+  await signInAs(context, newTester());
+  await create(page, unique("Journey"));
+  const status = page.getByRole("status");
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(status).toHaveText("Pause. Do you want to continue?");
+  await page.getByLabel("Your comment or question").fill("tea");
+  await page.getByRole("button", { name: "Add comment" }).click();
+  await expect(names(page)).toHaveCount(3);
+  await page.getByRole("button", { name: "Edit replica 2" }).click();
+  await page.getByLabel("New text").fill("Edited words");
+  await page.getByRole("radio", { name: "Keep" }).check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(names(page)).toHaveText(["1Bob", "2Ada", "3You", "4Bob", "5Ada"]);
+  await page.getByRole("button", { name: "Estimate outcome" }).click();
+  await expect(page.getByRole("region", { name: "Outcome estimates" })).toContainText("after replica 5");
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(status).toHaveText("You stopped this debate.");
+  await page.getByRole("link", { name: "New version" }).click();
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(status).toHaveText("Ready to start.");
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(status).toHaveText("Pause. Do you want to continue?");
+
+  const text = (await Promise.all(bodies)).join("\n");
+  expect(text.length).toBeGreaterThan(10_000);
+  for (const secret of secrets) expect(text.includes(secret)).toBe(false);
+  expect(cspErrors).toEqual([]);
+});
+
+test("the browser files name no server setting", () => {
+  const files = readdirSync(".next/static", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".js"));
+  expect(files.length).toBeGreaterThan(5);
+  for (const file of files) {
+    expect(readFileSync(`.next/static/${file}`, "utf8"), file).not.toMatch(/OPENROUTER_API_KEY|AUTH_SECRET|DATABASE_URL|ALLOWED_EMAILS/);
+  }
+});
+
+test("every API and page refuses a visitor, and another website", async ({ page, context }) => {
+  const id = "00000000-0000-4000-8000-000000000000";
+  const post = (path: string, site?: string) =>
+    page.request.post(path, { headers: site ? { "sec-fetch-site": site } : {} }).then((r) => r.status());
+  const work = [`/api/versions/${id}/next`, `/api/versions/${id}/outcome`];
+  expect((await page.request.get(`/api/versions/${id}`)).status()).toBe(401);
+  for (const path of work) expect(await post(path)).toBe(401);
+  for (const path of ["/usage", "/discussions/new", `/discussions/${id}`, `/discussions/${id}/new`]) {
+    await page.goto(path);
+    await expect(page).toHaveURL("/sign-in");
+  }
+  await signInAs(context, newTester());
+  for (const path of work) {
+    expect(await post(path, "same-origin")).toBe(404);
+    expect(await post(path, "same-site")).toBe(403);
+    expect(await post(path, "cross-site")).toBe(403);
+  }
+});
+
+test("security headers", async ({ request }) => {
+  const headers = (await request.get("/sign-in")).headers();
+  expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+  expect(headers["content-security-policy"]).not.toContain("unsafe-eval");
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["strict-transport-security"]).toContain("max-age");
+});
+
+test("only the owner sees the costs", async ({ page, context }) => {
+  const tester = newTester();
+  await signInAs(context, tester);
+  await create(page, unique("Costs"));
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("status")).toHaveText("Pause. Do you want to continue?");
+  await page.goto("/usage");
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Costs", exact: true })).toHaveCount(0);
+
+  await signInAs(context, allowedEmail);
+  await page.goto("/");
+  await page.getByRole("link", { name: "Costs", exact: true }).click();
+  await expect(page.getByRole("row").filter({ hasText: tester })).toContainText("$0.04");
+});
+
+test("a second debate waits for the first one", async ({ page, context }) => {
+  await signInAs(context, newTester());
+  await create(page, unique("Second"));
+  const second = page.url();
+  await create(page, unique("SLOW first"), { pauseAfter: "3" });
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(names(page)).toHaveCount(1);
+  const other = await context.newPage();
+  await other.goto(second);
+  await other.getByRole("button", { name: "Start" }).click();
+  await expect(other.getByRole("status")).toHaveText("Another debate of yours is running now. Wait for its pause, then continue here.");
+  await expect(page.getByRole("status")).toHaveText("Pause. Do you want to continue?", { timeout: 20_000 });
+  await other.getByRole("button", { name: "Continue" }).click();
+  await expect(other.getByRole("status")).toHaveText("Pause. Do you want to continue?");
+});

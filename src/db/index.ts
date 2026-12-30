@@ -1,6 +1,7 @@
 import "server-only";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { log } from "@/lib/log";
 import * as schema from "./schema";
 
 type AppDb = NodePgDatabase<typeof schema>;
@@ -15,7 +16,7 @@ export function getDb(): AppDb {
     if (!connectionString) throw new Error("DATABASE_URL is not set");
     const pool = new Pool({ connectionString, max: Number(process.env.DATABASE_POOL_SIZE) || 5, connectionTimeoutMillis: 10_000 });
     // Neon closes idle connections. Without a listener that would stop the process.
-    pool.on("error", (error) => console.error("Idle database connection failed:", error.message));
+    pool.on("error", (error) => log("WARNING", `Idle database connection failed: ${error.message}`));
     store.arguerDb = drizzle(pool, { schema });
   }
   return store.arguerDb;

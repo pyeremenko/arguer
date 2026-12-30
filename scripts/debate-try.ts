@@ -1,15 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import * as schema from "../src/db/schema";
-import { runStep } from "../src/lib/debate/engine";
-import type { DebateInputs } from "../src/lib/debate/inputs";
-import { continueDebate, createDiscussion, getDiscussionView } from "../src/lib/debate/store";
-import type { DebateView } from "../src/lib/debate/view";
-import { createClient } from "../src/lib/openrouter/client";
 import { modelName } from "../src/lib/openrouter/models";
-import { loadLocalEnv } from "./env";
+import { countWords, runSamples, type Sample, type SampleResult } from "./run-samples";
 
 // Runs 6 sample debates of 6 replicas with real models, and a database in memory.
 // Each debate has a hard limit, so the whole run cannot cost more than 6 x $0.20.
@@ -22,7 +13,6 @@ const [sonnet, sol, gemini, qwen] = [
   "anthropic/claude-sonnet-5.6", "openai/gpt-6.2-sol", "google/gemini-4-hydrogen", "qwen/qwen4-max",
 ];
 
-type Sample = Pick<DebateInputs, "topic" | "language" | "personas">;
 const samples: Sample[] = [
   {
     language: "en", topic: "Should cities ban private cars from their centres?",
@@ -69,11 +59,9 @@ const samples: Sample[] = [
   },
 ];
 
-const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
-
-function report(views: (DebateView & { proposals: string[] })[]) {
+function report(views: SampleResult[]) {
   const all = views.flatMap((view) => view.replicas);
-  const fitting = all.filter((r) => r.status === "complete" && words(r.text) <= maxWords).length;
+  const fitting = all.filter((r) => r.status === "complete" && countWords(r.text) <= maxWords).length;
   const cost = views.reduce((sum, view) => sum + view.spentUsd, 0);
   return [
     "# Sample debates", "",
@@ -87,7 +75,7 @@ function report(views: (DebateView & { proposals: string[] })[]) {
       ...view.proposals.flatMap((proposal) => [`Moderator: ${proposal}`, ""]),
       ...view.replicas.flatMap((replica) => [
         `### ${replica.number}. ${view.personas[replica.author === "persona_a" ? 0 : 1].name}`, "",
-        `*${modelName(replica.model ?? "")}, ${words(replica.text)} words, $${replica.costUsd.toFixed(4)}, ${replica.status}*`, "",
+        `*${modelName(replica.model ?? "")}, ${countWords(replica.text)} words, $${replica.costUsd.toFixed(4)}, ${replica.status}*`, "",
         replica.text, "",
         ...replica.sources.map((source) => `- <${source.url}>`), "",
       ]),
@@ -96,35 +84,7 @@ function report(views: (DebateView & { proposals: string[] })[]) {
 }
 
 async function main() {
-  loadLocalEnv();
-  const key = process.env.OPENROUTER_API_KEY;
-  if (!key) throw new Error("OPENROUTER_API_KEY is not set. See .env.example.");
-  const callModel = createClient(key, process.env.OPENROUTER_BASE_URL || undefined);
-  const client = new PGlite();
-  const db = drizzle(client, { schema });
-  await migrate(db, { migrationsFolder: "drizzle" });
-  const [user] = await db.insert(schema.users).values({ email: "try@example.com" }).returning();
-
-  const views = await Promise.all(samples.map(async (sample) => {
-    const id = await createDiscussion(db, user.id, { ...sample, maxWords, pauseAfter: replicasPerDebate, costLimitUsd });
-    let view = (await getDiscussionView(db, user.id, id))!;
-    const proposals: string[] = [];
-    await continueDebate(db, user.id, view.versionId);
-    do {
-      await runStep({ db, callModel, userId: user.id, versionId: view.versionId, emit: () => {} });
-      view = (await getDiscussionView(db, user.id, id))!;
-      process.stdout.write(".");
-      // The samples need all replicas, so a proposal of the moderator is only written down.
-      if (view.status === "paused" && view.proposal && view.replicas.length < replicasPerDebate) {
-        proposals.push(`${view.statusReason} after replica ${view.replicas.length}: ${view.proposal}`);
-        await continueDebate(db, user.id, view.versionId);
-        view = { ...view, status: "running" };
-      }
-    } while (view.status === "running");
-    return { ...view, proposals };
-  }));
-  await client.close();
-
+  const views = await runSamples(samples, { maxWords, replicas: replicasPerDebate, costLimitUsd });
   mkdirSync("docs", { recursive: true });
   const text = report(views);
   writeFileSync(reportFile, text);

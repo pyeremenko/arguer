@@ -6,7 +6,8 @@
   "header": {
     "language": "Language",
     "theme": "Change theme",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "skip": "Skip to the content"
   },
   "signIn": {
     "title": "Sign in to Arguer",
@@ -22,7 +23,8 @@
       "ready": "Not started",
       "running": "Running",
       "paused": "Paused",
-      "ended": "Stopped"
+      "ended": "Stopped",
+      "interrupted": "Interrupted"
     },
     "rename": "Rename",
     "newTitle": "New title",
@@ -31,7 +33,12 @@
     "delete": "Delete",
     "deleteQuestion": "Delete for ever?",
     "deleteYes": "Yes, delete",
-    "streamTest": "Live text test"
+    "streamTest": "Live text test",
+    "intro": "You choose a topic and two personas. They discuss it honestly, and you can stop them, ask questions and change their words.",
+    "example": "Open an example",
+    "usage": "Costs",
+    "renameItem": "Rename: {title}",
+    "deleteItem": "Delete: {title}"
   },
   "streamTest": {
     "title": "Live text test",
@@ -100,7 +107,7 @@
     "raise": "Raise and continue",
     "highestLimit": "This is the highest possible limit.",
     "thinking": "Thinking...",
-    "unfinished": "This replica is not finished. Continue makes it again.",
+    "unfinished": "This replica is not finished. The other persona does not see it. \"Try again\" makes it again.",
     "sources": "Sources",
     "checking": "The moderator checks the debate.",
     "estimating": "The outcome is being estimated. This can take a minute.",
@@ -135,16 +142,19 @@
       "cost_limit": "Pause: the next replica could go over the cost limit.",
       "user": "You paused the debate.",
       "model_busy": "The model is busy. Try again in a minute.",
-      "model_no_credit": "The OpenRouter key has no credit left.",
-      "model_unavailable": "This model is not available now.",
+      "model_no_credit": "The OpenRouter key has no credit left. Please tell the owner of the site.",
+      "model_unavailable": "This model is not available now. Try again later, or make a new version with another model.",
       "model_timeout": "The model took too long.",
       "model_cut": "The model did not finish its answer.",
       "model_failed": "The model did not answer correctly.",
       "edited": "You edited a replica. Do you want to continue?",
       "moderator_agreement": "The moderator proposes to end: the personas agree.",
       "moderator_dead_end": "The moderator proposes to end: this is a dead end.",
-      "moderator_repetition": "The moderator proposes to end: the debate repeats itself."
-    }
+      "moderator_repetition": "The moderator proposes to end: the debate repeats itself.",
+      "other_running": "Another debate of yours is running now. Wait for its pause, then continue here."
+    },
+    "retry": "Try again",
+    "replicaReady": "Replica {number} is ready."
   },
   "outcome": {
     "title": "Outcome estimates",
@@ -165,6 +175,29 @@
     "replicas": "replicas",
     "moreConvincing": "Who was more convincing",
     "equal": "Both equally"
+  },
+  "example": {
+    "topic": "Should cities ban private cars from their centres?",
+    "nameA": "Maya",
+    "roleA": "City planner",
+    "viewA": "Yes. Streets are for people, not for parked cars.",
+    "nameB": "Tom",
+    "roleB": "Owner of a small shop",
+    "viewB": "No. Without cars, small shops lose their customers."
+  },
+  "usage": {
+    "title": "Costs",
+    "hint": "The cost of all model calls, also from deleted discussions. Months are in UTC.",
+    "user": "User",
+    "month": "This month",
+    "total": "Total",
+    "debates": "Discussions: {number}",
+    "all": "All users"
+  },
+  "error": {
+    "title": "Something went wrong",
+    "text": "Your debates are saved. Please try again.",
+    "retry": "Try again"
   },
   "notFound": {
     "title": "Page not found",

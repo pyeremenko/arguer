@@ -8,13 +8,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DebateView } from "@/lib/debate/view";
 import { usd } from "@/lib/format";
+import { useReturnFocus } from "@/lib/use-return-focus";
 
-type Props = { id: string; title: string; createdAt: Date; status: DebateView["status"]; costUsd: number };
+type Props = { id: string; title: string; createdAt: Date; status: DebateView["status"] | "interrupted"; costUsd: number };
 
 export function DiscussionItem({ id, title, createdAt, status, costUsd }: Props) {
   const t = useTranslations("home");
   const format = useFormatter();
   const [mode, setMode] = useState<"show" | "rename" | "delete">("show");
+  const link = useReturnFocus<HTMLAnchorElement>(mode !== "show");
   const [pending, startTransition] = useTransition();
   const save = (work: () => Promise<void>) =>
     startTransition(async () => {
@@ -34,7 +36,7 @@ export function DiscussionItem({ id, title, createdAt, status, costUsd }: Props)
           <Button type="button" variant="ghost" onClick={() => setMode("show")}>{t("cancel")}</Button>
         </form>
       ) : (
-        <Link href={`/discussions/${id}`} className="font-medium wrap-anywhere hover:underline">{title}</Link>
+        <Link ref={link} href={`/discussions/${id}`} className="font-medium wrap-anywhere hover:underline">{title}</Link>
       )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
         <span>{t(`status.${status}`)}</span>
@@ -44,13 +46,13 @@ export function DiscussionItem({ id, title, createdAt, status, costUsd }: Props)
           {mode === "delete" ? (
             <>
               <span className="text-foreground">{t("deleteQuestion")}</span>
-              <Button size="sm" variant="destructive" disabled={pending} onClick={() => save(() => deleteDiscussion(id))}>{t("deleteYes")}</Button>
+              <Button autoFocus size="sm" variant="destructive" disabled={pending} onClick={() => save(() => deleteDiscussion(id))}>{t("deleteYes")}</Button>
               <Button size="sm" variant="ghost" onClick={() => setMode("show")}>{t("cancel")}</Button>
             </>
           ) : (
             <>
-              <Button size="sm" variant="ghost" onClick={() => setMode("rename")}>{t("rename")}</Button>
-              <Button size="sm" variant="ghost" onClick={() => setMode("delete")}>{t("delete")}</Button>
+              <Button size="sm" variant="ghost" aria-label={t("renameItem", { title })} onClick={() => setMode("rename")}>{t("rename")}</Button>
+              <Button size="sm" variant="ghost" aria-label={t("deleteItem", { title })} onClick={() => setMode("delete")}>{t("delete")}</Button>
             </>
           )}
         </span>

@@ -56,6 +56,9 @@ export function Debate({ initial }: { initial: DebateView }) {
   );
   const [offline, setOffline] = useState(false);
   const mounted = useRef(true);
+  /** The pressed button can disappear. Then the bar takes the focus, so the keyboard stays there. */
+  const bar = useRef<HTMLElement>(null);
+  const barWasUsed = useRef(false);
 
   /** Asks for one piece of work and shows it live. Gives the last state that came. */
   async function step(work: "next" | "outcome" = "next"): Promise<DebateView | "busy" | null> {
@@ -110,6 +113,13 @@ export function Debate({ initial }: { initial: DebateView }) {
     return () => { mounted.current = false; };
   }, [initial]);
 
+  useEffect(() => {
+    if (barWasUsed.current && document.activeElement === document.body) {
+      barWasUsed.current = false;
+      bar.current?.focus();
+    }
+  });
+
   async function control(name: Control, newLimit?: number) {
     try {
       const next = await controlDebate(view.versionId, name, newLimit);
@@ -150,6 +160,8 @@ export function Debate({ initial }: { initial: DebateView }) {
   const stopping = active === "debate" && view.status !== "running";
   const canChange = !active && view.status !== "ready";
   const proposed = view.statusReason?.startsWith("moderator_") && view.status === "paused";
+  const lastReady = view.replicas.findLast((replica) => replica.status === "complete");
+  const failed = view.statusReason?.startsWith("model_") && view.status === "paused";
   const bothSpoke = (["persona_a", "persona_b"] as const).every((author) =>
     view.replicas.some((replica) => replica.author === author && replica.status === "complete"));
 
@@ -223,7 +235,11 @@ export function Debate({ initial }: { initial: DebateView }) {
 
       {canChange && <CommentForm onSend={(text) => save(addComment(view.versionId, text))} />}
 
-      <section aria-label={t("controls")} className="sticky bottom-0 grid gap-3 border-t bg-background py-4">
+      <section aria-label={t("controls")} ref={bar} tabIndex={-1} onClick={() => { barWasUsed.current = true; }} className="sticky bottom-0 outline-none grid gap-3 border-t bg-background py-4">
+        {/* Live text is not read word by word. A finished replica is announced. */}
+        <p aria-live="polite" className="sr-only">
+          {lastReady && t("replicaReady", { number: lastReady.number })}
+        </p>
         <p role="status" className="text-sm">
           {status()}
         </p>
@@ -242,7 +258,7 @@ export function Debate({ initial }: { initial: DebateView }) {
                 <RaiseLimit view={view} label={t("raise")} onRaise={(limit) => control("continue", limit)} />
               ) : (
                 <Button size="lg" onClick={() => control("continue")}>
-                  {t(view.status === "ready" ? "start" : proposed ? "continueAnyway" : "continue")}
+                  {t(view.status === "ready" ? "start" : proposed ? "continueAnyway" : failed ? "retry" : "continue")}
                 </Button>
               )}
               {(view.status === "paused" || view.status === "running") && (

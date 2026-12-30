@@ -17,7 +17,8 @@
     "openrouter:probe": "tsx scripts/openrouter-probe.ts",
     "db:migrate:production": "tsx scripts/migrate.ts production",
     "debate:try": "tsx scripts/debate-try.ts",
-    "moderator:try": "tsx scripts/moderator-try.ts"
+    "moderator:try": "tsx scripts/moderator-try.ts",
+    "quality:try": "tsx scripts/quality-try.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
@@ -39,6 +40,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@electric-sql/pglite": "^0.6.4",
     "@electric-sql/pglite-socket": "^0.3.5",
     "@playwright/test": "^1.66.1",

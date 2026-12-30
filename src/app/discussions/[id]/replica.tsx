@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { limits } from "@/lib/debate/inputs";
 import type { ReplicaView } from "@/lib/debate/view";
 import { usd } from "@/lib/format";
+import { useReturnFocus } from "@/lib/use-return-focus";
 import { modelName } from "@/lib/openrouter/models";
 
 export type Later = "keep" | "remove";
@@ -26,16 +27,18 @@ export function Replica({ replica, name, text, laterCount, onEdit }: Props) {
   const t = useTranslations("debate");
   const format = useFormatter();
   const [editing, setEditing] = useState(false);
+  const editButton = useReturnFocus<HTMLButtonElement>(editing);
   const cost = format.number(replica.costUsd, usd);
   return (
     <li
       id={`replica-${replica.number}`}
+      aria-busy={replica.status === "streaming"}
       className={cn(
         "grid scroll-mt-4 gap-2 rounded-xl border p-4",
         replica.author === "persona_a" && "mr-6 bg-sky-50 sm:mr-16 dark:bg-sky-950/40",
         replica.author === "persona_b" && "ml-6 bg-amber-50 sm:ml-16 dark:bg-amber-950/30",
         replica.author === "user" && "mx-3 border-l-4 sm:mx-8",
-        replica.status === "failed" && "border-dashed opacity-70",
+        replica.status === "failed" && "border-dashed",
       )}
     >
       <h2 className="font-semibold wrap-anywhere">
@@ -76,7 +79,7 @@ export function Replica({ replica, name, text, laterCount, onEdit }: Props) {
             {replica.status !== "streaming" && ` · ${replica.costIsEstimate ? t("costAtMost", { cost }) : cost}`}
           </span>
           {onEdit && !editing && (
-            <Button size="sm" variant="ghost" aria-label={t("editReplica", { number: replica.number })} onClick={() => setEditing(true)}>
+            <Button ref={editButton} size="sm" variant="ghost" aria-label={t("editReplica", { number: replica.number })} onClick={() => setEditing(true)}>
               {t("edit")}
             </Button>
           )}
