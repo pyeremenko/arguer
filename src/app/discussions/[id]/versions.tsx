@@ -40,6 +40,12 @@ export function Versions({ view }: { view: DebateView }) {
             {number}
           </Link>
         ))}
+        <Link
+          href={`/discussions/${view.discussionId}/compare?a=${view.versionNumber > 1 ? view.versionNumber - 1 : 1}&b=${view.versionNumber > 1 ? view.versionNumber : 2}`}
+          className="ml-1 underline underline-offset-4"
+        >
+          {t("compare")}
+        </Link>
         <span className="ml-auto text-muted-foreground tabular-nums">
           {t("allVersions", { cost: format.number(view.discussionSpentUsd, usd) })}
         </span>

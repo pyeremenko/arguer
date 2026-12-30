@@ -1,39 +1,63 @@
-import { cn } from "cn";
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
 import { DiscussionItem } from "@/components/discussion-item";
+import { Lesson } from "@/components/start/lesson";
+import { Visitor } from "@/components/start/visitor";
 import { buttonVariants } from "@/components/ui/button";
 import { getDb } from "@/db";
 import { isOwnerEmail } from "@/lib/access";
-import { listDiscussions } from "@/lib/debate/store";
-import { requireUser } from "@/lib/session";
+import { getMonthlyLimit, hasExtras } from "@/lib/debate/extras";
+import { listDiscussions, monthSpentUsd } from "@/lib/debate/store";
+import { usd } from "@/lib/format";
+import { getUser, type CurrentUser } from "@/lib/session";
 
-export default async function HomePage() {
-  const user = await requireUser();
-  const [t, discussions] = await Promise.all([getTranslations("home"), listDiscussions(getDb(), user.id)]);
+/** One address, three looks: a visitor, a user without debates, and a user with debates. */
+export default async function StartPage() {
+  const user = await getUser();
+  if (!user) return <Visitor />;
+  const discussions = await listDiscussions(getDb(), user.id);
+  return (
+    <>
+      {discussions.length === 0 ? <Lesson /> : <Discussions discussions={discussions} />}
+      <Footer user={user} />
+    </>
+  );
+}
+
+async function Discussions({ discussions }: { discussions: Awaited<ReturnType<typeof listDiscussions>> }) {
+  const [t, extras] = await Promise.all([getTranslations("home"), hasExtras(getDb())]);
+  const tips = ["comment", "edit", "version", ...(extras ? (["claims", "suggest", "share"] as const) : [])] as const;
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">{t("title")}</h1>
         <Link href="/discussions/new" className={buttonVariants({ size: "lg" })}>{t("new")}</Link>
       </div>
-      {discussions.length === 0 ? (
-        <div className="grid justify-items-start gap-4 rounded-xl border p-5">
-          <h2 className="font-semibold">{t("empty")}</h2>
-          <p>{t("intro")}</p>
-          <Link href="/discussions/new?example=1" className={cn(buttonVariants({ size: "lg", variant: "outline" }))}>{t("example")}</Link>
-        </div>
-      ) : (
-        <ul className="divide-y rounded-xl border">
-          {discussions.map((discussion) => <DiscussionItem key={discussion.id} {...discussion} />)}
-        </ul>
-      )}
-      <p className="flex flex-wrap gap-4 text-sm">
-        {isOwnerEmail(user.email) && (
-          <Link href="/usage" className="text-muted-foreground underline underline-offset-4">{t("usage")}</Link>
-        )}
-        <Link href="/stream-test" className="text-muted-foreground underline underline-offset-4">{t("streamTest")}</Link>
-      </p>
+      <ul className="divide-y rounded-xl border">
+        {discussions.map((discussion) => <DiscussionItem key={discussion.id} {...discussion} />)}
+      </ul>
+      {/* The next debate brings the next tip. */}
+      <p className="border-l-2 pl-3 text-sm"><strong className="font-medium">{t("tips.title")}:</strong> {t(`tips.${tips[(discussions.length - 1) % tips.length]}`)}</p>
     </>
+  );
+}
+
+async function Footer({ user }: { user: CurrentUser }) {
+  const db = getDb();
+  const [t, format, extras, limit] = await Promise.all([
+    getTranslations("home"), getFormatter(), hasExtras(db), getMonthlyLimit(db, user),
+  ]);
+  const link = "text-muted-foreground underline underline-offset-4";
+  return (
+    <p className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+      {extras && <Link href="/personas" className={link}>{t("personas")}</Link>}
+      {isOwnerEmail(user.email) && <Link href="/usage" className={link}>{t("usage")}</Link>}
+      <Link href="/stream-test" className={link}>{t("streamTest")}</Link>
+      {limit !== null && (
+        <span className="text-muted-foreground tabular-nums">
+          {t("month", { spent: format.number(await monthSpentUsd(db, user.id), usd), limit: format.number(limit, usd) })}
+        </span>
+      )}
+    </p>
   );
 }

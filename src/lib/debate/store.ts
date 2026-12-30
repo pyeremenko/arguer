@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, gt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, ne, sql } from "drizzle-orm";
 import { assessments, discussions, llmCalls, replicas, users, versions } from "../../db/schema";
 import type { Db } from "../../db/types";
 import { inputChanges, limits, type DebateInputs } from "./inputs";
-import type { CheckResult, OutcomeResult } from "./moderator";
-import type { DebateView, StatusReason } from "./view";
+import type { CheckResult } from "./moderator";
+import type { ClaimCheckView, DebateView, OutcomeView, StatusReason } from "./view";
 
 // Every function takes the user and touches only the rows of that user.
 
@@ -21,7 +21,8 @@ export async function createDiscussion(db: Db, userId: string, inputs: DebateInp
 
 const busySql = sql<boolean>`coalesce(${versions.leaseUntil} > now(), false)`;
 
-async function readView(db: Db, where: ReturnType<typeof and>): Promise<DebateView | null> {
+/** The caller must check who may see it. */
+export async function readView(db: Db, where: ReturnType<typeof and>): Promise<DebateView | null> {
   const [row] = await db
     .select({ version: versions, title: discussions.title, busy: busySql })
     .from(versions)
@@ -44,10 +45,21 @@ async function readView(db: Db, where: ReturnType<typeof and>): Promise<DebateVi
   ]);
   // The running call has no real cost yet. Showing its highest cost would make the total jump.
   const running = busy ? allCalls.find((call) => call.id === version.leaseId) : undefined;
-  const calls = allCalls.filter((call) => call !== running);
+  // The claims are checked at the same time, so many calls can wait for their cost.
+  const calls = allCalls.filter((call) =>
+    call !== running && !(running?.purpose === "claims" && call.purpose === "claims" && call.costIsEstimate));
   const sum = (rows: typeof calls) => rows.reduce((total, call) => total + call.costUsd, 0);
   const spentUsd = sum(calls);
   const previous = siblings.findLast((sibling) => sibling.number < version.number);
+  const assessmentsOf = (kind: "outcome" | "claims") => assessmentRows.filter((row) => row.kind === kind).map((row) => ({
+    id: row.id,
+    lastReplicaNumber: row.lastReplicaNumber,
+    model: row.model,
+    // Later replicas are removed only together with an edit of the one before them.
+    outdated: replicaRows.some((replica) =>
+      replica.number <= row.lastReplicaNumber && replica.editedAt !== null && replica.editedAt > row.createdAt),
+    result: row.result,
+  }));
   const lastCheck = assessmentRows.find((row) => row.kind === "check")?.result as CheckResult | undefined;
 
   return {
@@ -88,15 +100,8 @@ async function readView(db: Db, where: ReturnType<typeof and>): Promise<DebateVi
         costIsEstimate: own.some((call) => call.costIsEstimate),
       };
     }),
-    outcomes: assessmentRows.filter((row) => row.kind === "outcome").map((row) => ({
-      id: row.id,
-      lastReplicaNumber: row.lastReplicaNumber,
-      model: row.model,
-      // Later replicas are removed only together with an edit of the one before them.
-      outdated: replicaRows.some((replica) =>
-        replica.number <= row.lastReplicaNumber && replica.editedAt !== null && replica.editedAt > row.createdAt),
-      result: row.result as OutcomeResult,
-    })),
+    outcomes: assessmentsOf("outcome") as OutcomeView[],
+    claimChecks: assessmentsOf("claims") as ClaimCheckView[],
   };
 }
 
@@ -320,9 +325,18 @@ export async function deleteDiscussion(db: Db, userId: string, id: string) {
   await db.delete(discussions).where(ownDiscussion(userId, id));
 }
 
-/** What every user costs. Deleted discussions still count. The month is the calendar month in UTC. */
+/** The calendar month in UTC. */
+export const monthStart = sql`date_trunc('month', now() at time zone 'utc') at time zone 'utc'`;
+
+export async function monthSpentUsd(db: Db, userId: string) {
+  const [{ usd }] = await db
+    .select({ usd: sql`coalesce(sum(${llmCalls.costUsd}), 0)`.mapWith(Number) })
+    .from(llmCalls).where(and(eq(llmCalls.userId, userId), gte(llmCalls.createdAt, monthStart)));
+  return usd;
+}
+
+/** What every user costs. Deleted discussions still count. */
 export async function listUsage(db: Db) {
-  const monthStart = sql`date_trunc('month', now() at time zone 'utc') at time zone 'utc'`;
   const cost = db.$with("cost").as(
     db
       .select({

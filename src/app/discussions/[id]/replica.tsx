@@ -11,6 +11,8 @@ import type { ReplicaView } from "@/lib/debate/view";
 import { usd } from "@/lib/format";
 import { useReturnFocus } from "@/lib/use-return-focus";
 import { modelName } from "@/lib/openrouter/models";
+import { bubble } from "./bubble";
+import { Sources } from "./sources";
 
 export type Later = "keep" | "remove";
 type Props = {
@@ -33,13 +35,7 @@ export function Replica({ replica, name, text, laterCount, onEdit }: Props) {
     <li
       id={`replica-${replica.number}`}
       aria-busy={replica.status === "streaming"}
-      className={cn(
-        "grid scroll-mt-4 gap-2 rounded-xl border p-4",
-        replica.author === "persona_a" && "mr-6 bg-sky-50 sm:mr-16 dark:bg-sky-950/40",
-        replica.author === "persona_b" && "ml-6 bg-amber-50 sm:ml-16 dark:bg-amber-950/30",
-        replica.author === "user" && "mx-3 border-l-4 sm:mx-8",
-        replica.status === "failed" && "border-dashed",
-      )}
+      className={cn(bubble[replica.author], replica.status === "failed" && "border-dashed")}
     >
       <h2 className="font-semibold wrap-anywhere">
         <span className="mr-2 font-normal text-muted-foreground tabular-nums">{replica.number}</span>{name}
@@ -63,13 +59,7 @@ export function Replica({ replica, name, text, laterCount, onEdit }: Props) {
       {replica.sources.length > 0 && (
         <div className="text-sm">
           <h3 className="font-medium">{t("sources")}</h3>
-          <ul className="grid gap-1">
-            {replica.sources.map((source) => (
-              <li key={source.url} className="wrap-anywhere">
-                <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className="underline underline-offset-4">{source.title}</a>
-              </li>
-            ))}
-          </ul>
+          <Sources sources={replica.sources} />
         </div>
       )}
       {replica.author !== "user" && (

@@ -71,7 +71,7 @@ async function start(changes: Partial<typeof inputs> = {}) {
 }
 const view = async (versionId: string) => (await getVersionView(db, userId, versionId))!;
 const step = (versionId: string, callModel: CallModel, emit: (event: StepEvent) => void = () => {}) =>
-  runStep({ db, callModel, userId, versionId, emit });
+  runStep({ db, monthlyLimitUsd: null, callModel, userId, versionId, emit });
 /** What the browser does: ask until the debate does not run. */
 async function runToPause(versionId: string, callModel: CallModel): Promise<DebateView> {
   for (let i = 0; i < 30; i++) {
@@ -212,7 +212,7 @@ test("another user sees and changes nothing", async () => {
   const { callModel, requests } = fakeModel();
   assert.equal(await getVersionView(db, strangerId, versionId), null);
   assert.equal(await getDiscussionView(db, strangerId, discussionId), null);
-  await runStep({ db, callModel, userId: strangerId, versionId, emit: () => assert.fail("no event") });
+  await runStep({ db, monthlyLimitUsd: null, callModel, userId: strangerId, versionId, emit: () => assert.fail("no event") });
   assert.equal(requests.length, 0);
   await endDebate(db, strangerId, versionId);
   await raiseCostLimit(db, strangerId, versionId, 3);
@@ -329,7 +329,7 @@ test("nothing changes while a model works", async () => {
     assert.equal(await addComment(db, userId, versionId, "Now"), false);
     const { replicas: [replica] } = await view(versionId);
     assert.equal(await editReplica(db, userId, versionId, replica.id, "Now", "keep"), false);
-    assert.equal(await runOutcome({ db, callModel, userId, versionId, emit: () => {} }), "busy");
+    assert.equal(await runOutcome({ db, monthlyLimitUsd: null, callModel, userId, versionId, emit: () => {} }), "busy");
     return answer("Done");
   })()));
   await step(versionId, callModel);
@@ -342,7 +342,7 @@ test("outcome: cost, replica numbers, edits, out of date", async () => {
   let now = await runToPause(versionId, callModel);
   await editReplica(db, userId, versionId, now.replicas[0].id, "Changed", "keep");
   const events: StepEvent[] = [];
-  const estimate = () => runOutcome({ db, callModel, userId, versionId, emit: (event) => events.push(event) });
+  const estimate = () => runOutcome({ db, monthlyLimitUsd: null, callModel, userId, versionId, emit: (event) => events.push(event) });
   await estimate();
   now = await view(versionId);
   assert.deepEqual(events.map((e) => (e.type === "view" ? e.view.working : e.type)), ["outcome", null]);
@@ -365,7 +365,7 @@ test("outcome: refused over the limit, after a failure, and with one side only",
   const { versionId } = await start({ costLimitUsd: 0.05, pauseAfter: 1 });
   const events: string[] = [];
   const estimate = (callModel: CallModel) => runOutcome({
-    db, callModel, userId, versionId, emit: (e) => { if (e.type === "refused") events.push(e.reason); },
+    db, monthlyLimitUsd: null, callModel, userId, versionId, emit: (e) => { if (e.type === "refused") events.push(e.reason); },
   });
   const { callModel, requests } = fakeModel((request) => (request.schema?.name === "outcome" ? fails("busy") : undefined));
   await runToPause(versionId, callModel);
@@ -403,7 +403,7 @@ test("version 2 starts clean, and no model sees version 1", async () => {
   const second = fakeModel();
   await continueDebate(db, userId, now.versionId);
   now = await runToPause(now.versionId, second.callModel);
-  await runOutcome({ db, callModel: second.callModel, userId, versionId: now.versionId, emit: () => {} });
+  await runOutcome({ db, monthlyLimitUsd: null, callModel: second.callModel, userId, versionId: now.versionId, emit: () => {} });
   assert.ok(second.requests.length > 6);
   assert.ok(!JSON.stringify(second.requests).includes("Old secret"));
 
@@ -423,7 +423,7 @@ test("one user runs one debate at a time", async () => {
     const made = requests.length;
     await step(two.versionId, callModel);
     const events: StepEvent[] = [];
-    await runOutcome({ db, callModel, userId, versionId: two.versionId, emit: (e) => events.push(e) });
+    await runOutcome({ db, monthlyLimitUsd: null, callModel, userId, versionId: two.versionId, emit: (e) => events.push(e) });
     assert.equal(requests.length, made, "no call for the second debate");
     return answer("Done");
   })()));
@@ -435,7 +435,7 @@ test("one user runs one debate at a time", async () => {
   const theirs = await createDiscussion(db, strangerId, inputs);
   const { versionId } = (await getDiscussionView(db, strangerId, theirs))!;
   await continueDebate(db, strangerId, versionId);
-  await runStep({ db, callModel: fakeModel().callModel, userId: strangerId, versionId, emit: () => {} });
+  await runStep({ db, monthlyLimitUsd: null, callModel: fakeModel().callModel, userId: strangerId, versionId, emit: () => {} });
   assert.equal((await getVersionView(db, strangerId, versionId))!.replicas.length, 1);
 
   await continueDebate(db, userId, two.versionId);

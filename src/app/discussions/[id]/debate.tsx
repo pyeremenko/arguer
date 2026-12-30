@@ -14,8 +14,10 @@ import { usd } from "@/lib/format";
 import { modelName } from "@/lib/openrouter/models";
 import { readEvents } from "@/lib/sse";
 import { addComment, controlDebate, editReplica, type Control } from "../actions";
+import { ClaimChecks } from "./claims";
 import { Outcomes } from "./outcome";
 import { Replica } from "./replica";
+import { Share } from "./share";
 import { Versions } from "./versions";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -42,17 +44,28 @@ async function watchVersion(
   return null;
 }
 
-export function Debate({ initial }: { initial: DebateView }) {
+/** Work that reads the debate and does not continue it. */
+type Reading = "outcome" | "claims";
+const isReading = (work: DebateView["working"]): work is Reading => work === "outcome" || work === "claims";
+const resultsOf = (view: DebateView, work: Reading) => (work === "outcome" ? view.outcomes : view.claimChecks).length;
+
+type Props = {
+  initial: DebateView;
+  /** The features of Phase 4, if the database has their tables. */
+  extras: { shareToken: string | null } | null;
+};
+
+export function Debate({ initial, extras }: Props) {
   const t = useTranslations("debate");
   const format = useFormatter();
   const languageNames = new Intl.DisplayNames(useLocale(), { type: "language" });
   const [view, setView] = useState(initial);
   const [liveText, setLiveText] = useState("");
-  /** Why the last outcome estimate was not made. */
-  const [refused, setRefused] = useState<StatusReason | null>(null);
+  /** Why the last outcome estimate or claim check was not made. */
+  const [refused, setRefused] = useState<{ work: Reading; reason: StatusReason } | null>(null);
   /** This tab asks for replicas, or waits for one. */
-  const [active, setActive] = useState<"debate" | "outcome" | null>(
-    initial.busy ? (initial.working === "outcome" ? "outcome" : "debate") : null,
+  const [active, setActive] = useState<"debate" | Reading | null>(
+    initial.busy ? (isReading(initial.working) ? initial.working : "debate") : null,
   );
   const [offline, setOffline] = useState(false);
   const mounted = useRef(true);
@@ -61,7 +74,7 @@ export function Debate({ initial }: { initial: DebateView }) {
   const barWasUsed = useRef(false);
 
   /** Asks for one piece of work and shows it live. Gives the last state that came. */
-  async function step(work: "next" | "outcome" = "next"): Promise<DebateView | "busy" | null> {
+  async function step(work: "next" | Reading = "next"): Promise<DebateView | "busy" | null> {
     let last: DebateView | null = null;
     setLiveText("");
     const response = await fetch(`/api/versions/${view.versionId}/${work}`, { method: "POST" });
@@ -71,7 +84,8 @@ export function Debate({ initial }: { initial: DebateView }) {
       const event = JSON.parse(data) as StepEvent | { type: "busy" };
       if (event.type === "busy") return "busy";
       if (event.type === "text") setLiveText((text) => text + event.text);
-      else if (event.type === "refused") setRefused(event.reason);
+      else if (event.type === "refused" && work !== "next") setRefused({ work, reason: event.reason });
+      else if (event.type === "refused") continue;
       else {
         last = event.view;
         setView(event.view);
@@ -130,17 +144,17 @@ export function Debate({ initial }: { initial: DebateView }) {
     }
   }
 
-  async function estimate(newLimit?: number) {
+  async function read(work: Reading, newLimit?: number) {
     if (newLimit !== undefined) await control("raise", newLimit);
-    setActive("outcome");
+    setActive(work);
     setOffline(false);
     setRefused(null);
-    const last = await step("outcome").catch(() => null);
+    const last = await step(work).catch(() => null);
     if (!last || last === "busy" || last.busy) {
       const next = await watch();
       if (!next) setOffline(true);
       // The connection broke, and the state says that nothing was made.
-      else if (last !== "busy" && next.outcomes.length === view.outcomes.length) setRefused("model_failed");
+      else if (last !== "busy" && resultsOf(next, work) === resultsOf(view, work)) setRefused({ work, reason: "model_failed" });
     }
     setActive(null);
   }
@@ -156,7 +170,7 @@ export function Debate({ initial }: { initial: DebateView }) {
   }
 
   const money = (value: number) => format.number(value, usd);
-  const estimating = active === "outcome";
+  const reading = active !== null && active !== "debate";
   const stopping = active === "debate" && view.status !== "running";
   const canChange = !active && view.status !== "ready";
   const proposed = view.statusReason?.startsWith("moderator_") && view.status === "paused";
@@ -169,11 +183,12 @@ export function Debate({ initial }: { initial: DebateView }) {
     if (offline) return t("offline");
     if (active) {
       if (stopping) return t("stopping");
-      if (estimating) return t("estimating");
+      if (reading) return t(active === "outcome" ? "estimating" : "checkingClaims");
       if (view.working === "check") return t("checking");
       return t(view.replicas.length === 0 ? "opens" : "running");
     }
-    if (refused) return t(refused === "cost_limit" ? "outcomeLimit" : `reasons.${refused}`);
+    if (refused?.reason === "cost_limit") return t(refused.work === "outcome" ? "outcomeLimit" : "claimsLimit");
+    if (refused) return t(`reasons.${refused.reason}`);
     if (view.status === "ready") return t("ready");
     if (view.status === "ended") return t("ended");
     return view.statusReason ? t(`reasons.${view.statusReason}`) : t("interrupted");
@@ -231,7 +246,10 @@ export function Debate({ initial }: { initial: DebateView }) {
         ))}
       </ol>
 
+      <ClaimChecks view={view} />
       <Outcomes view={view} />
+
+      {canChange && bothSpoke && <Share view={view} token={extras && extras.shareToken} canShare={extras !== null} />}
 
       {canChange && <CommentForm onSend={(text) => save(addComment(view.versionId, text))} />}
 
@@ -246,10 +264,10 @@ export function Debate({ initial }: { initial: DebateView }) {
         {proposed && !active && !refused && view.proposal && <p className="text-sm text-muted-foreground wrap-anywhere">{view.proposal}</p>}
         <div className="flex flex-wrap items-end gap-2">
           {active ? (
-            !estimating && <Button size="lg" variant="outline" disabled={stopping} onClick={() => control("pause")}>{t("pause")}</Button>
-          ) : refused === "cost_limit" ? (
+            !reading && <Button size="lg" variant="outline" disabled={stopping} onClick={() => control("pause")}>{t("pause")}</Button>
+          ) : refused?.reason === "cost_limit" ? (
             <>
-              <RaiseLimit view={view} label={t("raiseAndEstimate")} onRaise={estimate} />
+              <RaiseLimit view={view} label={t(refused.work === "outcome" ? "raiseAndEstimate" : "raiseAndCheck")} onRaise={(limit) => read(refused.work, limit)} />
               <Button size="lg" variant="ghost" onClick={() => setRefused(null)}>{t("cancel")}</Button>
             </>
           ) : (
@@ -265,7 +283,10 @@ export function Debate({ initial }: { initial: DebateView }) {
                 <Button size="lg" variant="outline" onClick={() => control("end")}>{t(proposed ? "endDebate" : "stop")}</Button>
               )}
               {canChange && bothSpoke && (
-                <Button size="lg" variant="outline" onClick={() => estimate()}>{t("estimate")}</Button>
+                <Button size="lg" variant="outline" onClick={() => read("outcome")}>{t("estimate")}</Button>
+              )}
+              {extras && canChange && bothSpoke && (
+                <Button size="lg" variant="outline" onClick={() => read("claims")}>{t("checkClaims")}</Button>
               )}
             </>
           )}

@@ -1,4 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
+import { getDb } from "@/db";
+import { hasExtras, listPersonas } from "@/lib/debate/extras";
 import { defaults } from "@/lib/debate/inputs";
 import { requireUser } from "@/lib/session";
 import { DiscussionForm } from "./discussion-form";
@@ -17,12 +19,14 @@ async function example() {
 }
 
 export default async function NewDiscussionPage({ searchParams }: PageProps<"/discussions/new">) {
-  await requireUser();
+  const user = await requireUser();
+  const db = getDb();
+  const saved = (await hasExtras(db)) ? await listPersonas(db, user.id) : null;
   const t = await getTranslations("form");
   return (
     <>
       <h1 className="text-2xl font-semibold">{t("title")}</h1>
-      <DiscussionForm initial={(await searchParams).example ? await example() : undefined} />
+      <DiscussionForm initial={(await searchParams).example ? await example() : undefined} saved={saved} />
     </>
   );
 }

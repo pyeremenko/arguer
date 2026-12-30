@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { getDb } from "@/db";
+import { getShare, hasExtras } from "@/lib/debate/extras";
 import { getDiscussionView } from "@/lib/debate/store";
 import { requireUser } from "@/lib/session";
 import { Debate } from "./debate";
@@ -21,5 +22,9 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 export default async function DiscussionPage(props: Props) {
   const view = await loadFor(props);
   if (!view) notFound();
-  return <Debate key={view.versionId} initial={view} />;
+  const db = getDb();
+  const extras = (await hasExtras(db))
+    ? { shareToken: await getShare(db, (await requireUser()).id, view.versionId) }
+    : null;
+  return <Debate key={view.versionId} initial={view} extras={extras} />;
 }

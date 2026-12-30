@@ -1,10 +1,11 @@
 import type { Persona, Source } from "../../db/schema";
+import type { ClaimsResult } from "./claims";
 import type { InputChange } from "./inputs";
 import type { OutcomeResult } from "./moderator";
 
 /** Why a debate does not run. The texts are in messages/*.json, under "debate.reasons". */
 export const statusReasons = [
-  "turn_limit", "cost_limit", "user", "edited", "other_running",
+  "turn_limit", "cost_limit", "user_limit", "user", "edited", "other_running",
   "moderator_agreement", "moderator_dead_end", "moderator_repetition",
   "model_busy", "model_no_credit", "model_unavailable", "model_timeout", "model_cut", "model_failed",
 ] as const;
@@ -34,6 +35,8 @@ export type OutcomeView = {
   result: OutcomeResult;
 };
 
+export type ClaimCheckView = Omit<OutcomeView, "result"> & { result: ClaimsResult };
+
 /** Everything the debate page shows. */
 export type DebateView = {
   discussionId: string;
@@ -58,7 +61,7 @@ export type DebateView = {
   /** A model works now. */
   busy: boolean;
   /** What the model does now. */
-  working: "opening" | "replica" | "check" | "outcome" | null;
+  working: "opening" | "replica" | "check" | "outcome" | "claims" | "suggest" | null;
   /** Why the moderator proposes to end the debate. */
   proposal: string | null;
   openingAngle: string | null;
@@ -66,10 +69,12 @@ export type DebateView = {
   replicas: ReplicaView[];
   /** The newest is first. */
   outcomes: OutcomeView[];
+  /** The newest is first. */
+  claimChecks: ClaimCheckView[];
 };
 
 export type StepEvent =
   | { type: "view"; view: DebateView }
   | { type: "text"; text: string }
-  /** No outcome estimate was made. */
+  /** No outcome estimate or claim check was made. */
   | { type: "refused"; reason: StatusReason };

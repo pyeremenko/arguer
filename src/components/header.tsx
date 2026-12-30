@@ -16,7 +16,7 @@ export async function Header() {
   ]);
 
   return (
-    <header className="border-b">
+    <header className="border-b print:hidden">
       <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3">
         <Link href="/" className="mr-auto text-lg font-semibold">{app("name")}</Link>
         <form action={setLocale} aria-label={t("language")} className="flex gap-1">

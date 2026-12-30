@@ -8,8 +8,9 @@ Development plan: https://claude.ai/artifact/5pzi7noZLev4syoVKbxL44. Read the ta
 - Run `npm run check` before you say that a change is done.
 - The owner pays for every OpenRouter call. Never add a call without a cost check. Never run `openrouter:probe`, `debate:try`, `moderator:try` or `quality:try` without being asked.
 - Never write an allowed email, a key or a database address in the repository.
-- Every page calls `requireUser()` and every API calls `getUser()`. `src/proxy.ts` is only the first layer.
-- All model calls go through `src/lib/debate/engine.ts`. It reserves the highest possible cost in `llm_calls` before a call.
+- Every page calls `requireUser()` and every API calls `getUser()`. Only `/`, `/sign-in` and `/shared/<secret>` are open. A shared page must not send costs, emails or original texts to the browser. `src/proxy.ts` is only the first layer.
+- All model calls go through `src/lib/debate/engine.ts`. It reserves the highest possible cost in `llm_calls` before a call. It also checks the limit of the version and the monthly limit of the user.
+- New paid APIs use `paidUser()` from `src/lib/paid-request.ts`.
 - Every change of a debate (replica, check, estimate, comment, edit) locks the version with `lockVersion` and is refused while a model works on it.
 - One user can have one running debate at a time. Scripts and browser tests use a new user for each debate (`newTester()` in `e2e/session.ts`).
 - Write server errors with `log()` from `src/lib/log.ts`. Never log a text of a user.

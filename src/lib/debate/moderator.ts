@@ -6,7 +6,7 @@ import { languageName, type DebateContext, type SpokenReplica } from "./prompts"
 /** Complete replicas only, in order. */
 export type TranscriptReplica = SpokenReplica & { number: number; edited: boolean };
 
-function transcript(context: DebateContext, replicas: TranscriptReplica[]) {
+export function transcript(context: DebateContext, replicas: TranscriptReplica[]) {
   const people = context.personas
     .map((persona) => `${persona.name}. Role: ${persona.role}. Point of view at the start: ${persona.pointOfView}`)
     .join("\n");
@@ -17,7 +17,7 @@ function transcript(context: DebateContext, replicas: TranscriptReplica[]) {
   return `Topic: ${context.topic}\n\n${people}\n\nThe debate:\n\n${lines.join("\n\n")}`;
 }
 
-const strictSchema = (schema: z.ZodType) => ({ ...z.toJSONSchema(schema), $schema: undefined });
+export const strictSchema = (schema: z.ZodType) => ({ ...z.toJSONSchema(schema), $schema: undefined });
 
 // Check: does it make sense to go on?
 

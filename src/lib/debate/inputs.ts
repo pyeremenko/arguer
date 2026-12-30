@@ -22,7 +22,7 @@ const text = (max: number) => z.string().trim().min(1, "required").max(max, "too
 const range = ({ min, max }: { min: number; max: number }) =>
   z.number("number").min(min, "range").max(max, "range");
 
-const persona = z.object({
+export const personaInputs = z.object({
   name: text(limits.name),
   role: text(limits.role),
   pointOfView: text(limits.pointOfView),
@@ -34,7 +34,7 @@ export const debateInputs = z
   .object({
     topic: text(limits.topic),
     language: z.enum(languageCodes, "required"),
-    personas: z.tuple([persona, persona]),
+    personas: z.tuple([personaInputs, personaInputs]),
     maxWords: range(limits.maxWords).int("whole"),
     pauseAfter: range(limits.pauseAfter).int("whole"),
     costLimitUsd: range(limits.costLimitUsd),

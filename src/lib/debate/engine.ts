@@ -6,13 +6,17 @@ import { log } from "../log";
 import { highestCostUsd } from "../openrouter/cost";
 import { ModelError, type CallModel, type ModelAnswer, type ModelRequest } from "../openrouter/types";
 import {
+  checkClaimRequest, claimsRequest, highestClaimCheckUsd, maxClaims, readClaimAnswer, readClaims, type CheckedClaim,
+} from "./claims";
+import {
   checkRequest, isCheckDue, isProposal, outcomeRequest, readCheck, readOutcome,
   type CheckResult, type TranscriptReplica,
 } from "./moderator";
 import {
   openingRequest, otherPersona, readOpening, replicaRequest, type PersonaAuthor,
 } from "./prompts";
-import { getVersionView, lockUser, lockVersion } from "./store";
+import { getVersionView, lockUser, lockVersion, monthSpentUsd } from "./store";
+import { readSuggestion, suggestRequest, type SuggestedPersona } from "./suggest";
 import type { StatusReason, StepEvent } from "./view";
 
 /** For the opening and the check. */
@@ -21,6 +25,8 @@ const moderatorTimeoutMs = 45_000;
 const longTimeoutMs = 170_000;
 /** Longer than any call. After it, the call is lost and its replica can be made again. */
 const lease = sql`now() + interval '4 minutes'`;
+/** The claims are found first, and both steps must end before the lease. */
+const claimTimeoutMs = 150_000;
 const openingTries = 2;
 
 type Claim =
@@ -32,23 +38,41 @@ type Claim =
 
 type Version = typeof versions.$inferSelect;
 
-/** Saves the highest cost and takes the lease. False: the call could go over the limit. */
-async function reserve(
-  tx: Db, userId: string, version: Version,
-  call: { id: string; purpose: "opening" | "replica" | "check" | "outcome"; request: ModelRequest },
-) {
-  const costUsd = highestCostUsd(call.request);
+type Purpose = typeof llmCalls.$inferInsert["purpose"];
+/** Who pays, and how much this person can spend in a month. null: no limit. */
+export type Payer = { userId: string; monthlyLimitUsd: number | null };
+// One millionth of a dollar is the precision of the database.
+const isOver = (usd: number, limit: number) => usd > limit + 1e-9;
+
+/** Call it only after lockUser: two calls at the same time must not both fit into the rest of the month. */
+async function isOverMonth(tx: Db, { userId, monthlyLimitUsd }: Payer, costUsd: number) {
+  return monthlyLimitUsd !== null && isOver((await monthSpentUsd(tx, userId)) + costUsd, monthlyLimitUsd);
+}
+
+/** Which limit this cost could break. */
+async function brokenLimit(tx: Db, payer: Payer, version: Version, costUsd: number) {
   const [{ spent }] = await tx
     .select({ spent: sql`coalesce(sum(${llmCalls.costUsd}), 0)`.mapWith(Number) })
     .from(llmCalls).where(eq(llmCalls.versionId, version.id));
-  // One millionth of a dollar is the precision of the database.
-  if (spent + costUsd > version.costLimitUsd + 1e-9) return false;
-  await tx.insert(llmCalls).values({
-    id: call.id, userId, versionId: version.id, purpose: call.purpose, model: call.request.model,
-    costUsd, costIsEstimate: true,
+  if (isOver(spent + costUsd, version.costLimitUsd)) return "cost_limit" as const;
+  return (await isOverMonth(tx, payer, costUsd)) ? ("user_limit" as const) : null;
+}
+
+type NewCall = { id: string; purpose: Purpose; request: ModelRequest };
+
+/** Saves the highest cost. The real cost replaces it after the call. */
+const saveCall = (tx: Db, { userId }: Payer, versionId: string | null, { id, purpose, request }: NewCall) =>
+  tx.insert(llmCalls).values({
+    id, userId, versionId, purpose, model: request.model, costUsd: highestCostUsd(request), costIsEstimate: true,
   });
+
+/** Saves the highest cost and takes the lease, or gives the limit that the call could break. */
+async function reserve(tx: Db, payer: Payer, version: Version, call: NewCall, laterCostUsd = 0) {
+  const broken = await brokenLimit(tx, payer, version, highestCostUsd(call.request) + laterCostUsd);
+  if (broken) return broken;
+  await saveCall(tx, payer, version.id, call);
   await tx.update(versions).set({ leaseId: call.id, leaseUntil: lease }).where(eq(versions.id, version.id));
-  return true;
+  return null;
 }
 
 const readReplicas = (tx: Db, versionId: string) =>
@@ -70,7 +94,8 @@ async function checkIsDue(tx: Db, versionId: string, spoken: TranscriptReplica[]
  * Decides what comes next, checks the cost, and takes the lease. All in one transaction that
  * locks the version, so two requests can never start two calls.
  */
-async function claim(db: Db, userId: string, versionId: string): Promise<Claim> {
+async function claim(db: Db, payer: Payer, versionId: string): Promise<Claim> {
+  const { userId } = payer;
   return db.transaction(async (tx) => {
     const { otherIsBusy } = await lockUser(tx, userId, versionId);
     const row = await lockVersion(tx, userId, versionId);
@@ -93,7 +118,7 @@ async function claim(db: Db, userId: string, versionId: string): Promise<Claim> 
     if (await checkIsDue(tx, versionId, spoken)) {
       const request = checkRequest(version, spoken);
       // Without money for a check the debate goes on. The next replica has its own cost check.
-      if (await reserve(tx, userId, version, { id: callId, purpose: "check", request })) {
+      if (!(await reserve(tx, payer, version, { id: callId, purpose: "check", request }))) {
         return { kind: "check", callId, request, lastReplicaNumber: spoken.at(-1)!.number };
       }
     }
@@ -106,9 +131,8 @@ async function claim(db: Db, userId: string, versionId: string): Promise<Claim> 
         .where(and(eq(llmCalls.versionId, versionId), eq(llmCalls.purpose, "opening")));
       if (tries < openingTries) {
         const request = openingRequest(version);
-        return (await reserve(tx, userId, version, { id: callId, purpose: "opening", request }))
-          ? { kind: "opening", callId, request }
-          : pause("cost_limit");
+        const broken = await reserve(tx, payer, version, { id: callId, purpose: "opening", request });
+        return broken ? pause(broken) : { kind: "opening", callId, request };
       }
       firstSpeaker = "persona_a";
       await tx.update(versions).set({ firstSpeaker }).where(eq(versions.id, versionId));
@@ -117,7 +141,8 @@ async function claim(db: Db, userId: string, versionId: string): Promise<Claim> 
     const last = spoken.findLast((replica) => replica.author !== "user")?.author as PersonaAuthor | undefined;
     const author = last ? otherPersona(last) : (firstSpeaker as PersonaAuthor);
     const request = replicaRequest(version, author, spoken);
-    if (!(await reserve(tx, userId, version, { id: callId, purpose: "replica", request }))) return pause("cost_limit");
+    const broken = await reserve(tx, payer, version, { id: callId, purpose: "replica", request });
+    if (broken) return pause(broken);
 
     const fresh = { author, text: "", sources: [], model: request.model, status: "streaming" as const };
     // A failed or lost replica is made again in its place.
@@ -249,24 +274,27 @@ async function makeReplica(
   });
 }
 
+export type Work = Payer & {
+  db: Db;
+  callModel: CallModel;
+  versionId: string;
+  emit: (event: StepEvent) => void;
+};
+
+async function sendView({ db, userId, versionId, emit }: Work) {
+  const view = await getVersionView(db, userId, versionId);
+  if (view) emit({ type: "view", view });
+}
+
 /**
  * Makes one replica (with the opening before it if needed) or one check of the moderator.
  * "busy": another request does it now. "done": see the last view.
  */
-export async function runStep(options: {
-  db: Db;
-  callModel: CallModel;
-  userId: string;
-  versionId: string;
-  emit: (event: StepEvent) => void;
-}): Promise<"busy" | "done"> {
-  const { db, callModel, userId, versionId, emit } = options;
-  const emitView = async () => {
-    const view = await getVersionView(db, userId, versionId);
-    if (view) emit({ type: "view", view });
-  };
+export async function runStep(options: Work): Promise<"busy" | "done"> {
+  const { db, callModel, versionId, emit } = options;
+  const emitView = () => sendView(options);
   while (true) {
-    const work = await claim(db, userId, versionId);
+    const work = await claim(db, options, versionId);
     if (work.kind === "busy") return "busy";
     await emitView();
     if (work.kind === "stopped") return "done";
@@ -281,15 +309,17 @@ export async function runStep(options: {
   }
 }
 
-/** Estimates the outcome of a debate that does not run now. */
-export async function runOutcome(options: {
-  db: Db;
-  callModel: CallModel;
-  userId: string;
-  versionId: string;
-  emit: (event: StepEvent) => void;
-}): Promise<"busy" | "done"> {
-  const { db, callModel, userId, versionId, emit } = options;
+/**
+ * Reads the whole debate for the user: an outcome estimate or a check of claims. Only when the
+ * debate does not run. "make" gives the result to save, or the reason why there is none.
+ */
+async function runAssessment(
+  options: Work, kind: "outcome" | "claims",
+  requestFor: (version: Version, spoken: TranscriptReplica[]) => { request: ModelRequest; laterCostUsd?: number },
+  make: (work: { callId: string; request: ModelRequest; version: Version; spoken: TranscriptReplica[] }) =>
+    Promise<{ value: object } | { failed: ModelError["kind"] }>,
+): Promise<"busy" | "done"> {
+  const { db, userId, versionId, emit } = options;
   const work = await db.transaction(async (tx) => {
     const { otherIsBusy } = await lockUser(tx, userId, versionId);
     const row = await lockVersion(tx, userId, versionId);
@@ -297,38 +327,97 @@ export async function runOutcome(options: {
     const spoken = spokenOf(await readReplicas(tx, versionId));
     const authors = new Set(spoken.map((replica) => replica.author));
     if (!row || !authors.has("persona_a") || !authors.has("persona_b")) return null;
-    // Another tab must not go on while the outcome is made.
+    // Another tab must not go on while the model reads.
     if (row.version.status === "running") {
       await tx.update(versions).set({ status: "paused", statusReason: "user" }).where(eq(versions.id, versionId));
     }
     if (otherIsBusy) return "other_running" as const;
     const callId = randomUUID();
-    const request = outcomeRequest(row.version, spoken);
-    const paid = await reserve(tx, userId, row.version, { id: callId, purpose: "outcome", request });
-    return paid ? { callId, request, spoken } : ("cost_limit" as const);
+    const { request, laterCostUsd } = requestFor(row.version, spoken);
+    const broken = await reserve(tx, options, row.version, { id: callId, purpose: kind, request }, laterCostUsd);
+    return broken ?? { callId, request, version: row.version, spoken };
   });
   if (work === "busy") return "busy";
-  const emitView = async () => {
-    const view = await getVersionView(db, userId, versionId);
-    if (view) emit({ type: "view", view });
-  };
-  await emitView();
+  await sendView(options);
   if (!work) return "done";
   if (typeof work === "string") {
     emit({ type: "refused", reason: work });
     return "done";
   }
-  const outcome = await askForJson(db, callModel, work, longTimeoutMs, (text) => readOutcome(text, work.spoken));
+  const made = await make(work);
   await finish(db, versionId, work.callId, async (tx) => {
-    if ("value" in outcome) {
+    if ("value" in made) {
       await tx.insert(assessments).values({
-        versionId, kind: "outcome", lastReplicaNumber: work.spoken.at(-1)!.number,
-        result: outcome.value, model: work.request.model,
+        versionId, kind, lastReplicaNumber: work.spoken.at(-1)!.number, result: made.value, model: work.request.model,
       });
     }
     return {};
   });
-  await emitView();
-  if ("failed" in outcome) emit({ type: "refused", reason: `model_${outcome.failed}` });
+  await sendView(options);
+  if ("failed" in made) emit({ type: "refused", reason: `model_${made.failed}` });
   return "done";
+}
+
+/** Estimates the outcome of a debate that does not run now. */
+export const runOutcome = (options: Work) =>
+  runAssessment(
+    options, "outcome",
+    (version, spoken) => ({ request: outcomeRequest(version, spoken) }),
+    (work) => askForJson(options.db, options.callModel, work, longTimeoutMs, (text) => readOutcome(text, work.spoken)),
+  );
+
+/** Finds the main claims of the debate and looks for each one on the web. */
+export const runClaims = (options: Work) =>
+  runAssessment(
+    options, "claims",
+    // The whole check must fit into the limit before the first call.
+    (version, spoken) => ({
+      request: claimsRequest(version, spoken), laterCostUsd: maxClaims * highestClaimCheckUsd(version),
+    }),
+    async (work) => {
+      const { db, callModel, versionId } = options;
+      const found = await askForJson(db, callModel, work, moderatorTimeoutMs, (text) => readClaims(text, work.spoken));
+      if ("failed" in found) return found;
+      const calls = found.value.map((claim) => ({ claim, id: randomUUID(), request: checkClaimRequest(work.version, claim.text) }));
+      const mayGoOn = await db.transaction(async (tx) => {
+        await lockUser(tx, options.userId, versionId);
+        const [version] = await tx
+          .select().from(versions).where(and(eq(versions.id, versionId), eq(versions.leaseId, work.callId))).for("update");
+        const costUsd = calls.reduce((sum, call) => sum + highestCostUsd(call.request), 0);
+        if (!version || (await brokenLimit(tx, options, version, costUsd))) return false;
+        for (const { id, request } of calls) await saveCall(tx, options, versionId, { id, request, purpose: "claims" });
+        return true;
+      });
+      if (!mayGoOn) return { failed: "failed" as const };
+      const claims = await Promise.all(calls.map(async ({ claim, id, request }): Promise<CheckedClaim> => {
+        let answer: ModelAnswer;
+        try {
+          answer = await callModel(request, { timeoutMs: claimTimeoutMs });
+        } catch (error) {
+          const failure = asModelError(error);
+          logFailure("A claim check", failure);
+          await settle(db, id, failure.partial);
+          return { ...claim, verdict: "failed", explanation: "", sources: [] };
+        }
+        await settle(db, id, answer);
+        return { ...claim, ...readClaimAnswer(answer) };
+      }));
+      return { value: { claims } };
+    },
+  );
+
+/** Suggests two personas for a topic. It belongs to no debate, so only the monthly limit counts. */
+export async function runSuggestion(
+  { db, callModel, ...payer }: Payer & { db: Db; callModel: CallModel }, topic: string, language: string,
+): Promise<{ personas: [SuggestedPersona, SuggestedPersona] } | { refused: StatusReason }> {
+  const work = { callId: randomUUID(), request: suggestRequest(topic, language) };
+  const saved = await db.transaction(async (tx) => {
+    await lockUser(tx, payer.userId, "");
+    if (await isOverMonth(tx, payer, highestCostUsd(work.request))) return false;
+    await saveCall(tx, payer, null, { id: work.callId, purpose: "suggest", request: work.request });
+    return true;
+  });
+  if (!saved) return { refused: "user_limit" };
+  const made = await askForJson(db, callModel, work, moderatorTimeoutMs, readSuggestion);
+  return "value" in made ? { personas: made.value } : { refused: `model_${made.failed}` };
 }

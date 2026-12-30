@@ -3,7 +3,8 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
-import { debateInputs, fieldErrors, type FieldErrors } from "@/lib/debate/inputs";
+import { deletePersona as removePersona, hasExtras, listPersonas, savePersona as keepPersona, setSharing as share, type SavedPersona } from "@/lib/debate/extras";
+import { debateInputs, fieldErrors, personaInputs, type FieldErrors } from "@/lib/debate/inputs";
 import * as store from "@/lib/debate/store";
 import type { DebateView } from "@/lib/debate/view";
 import { requireUser } from "@/lib/session";
@@ -70,5 +71,26 @@ export async function renameDiscussion(id: string, title: string) {
 export async function deleteDiscussion(id: string) {
   const user = await requireUser();
   await store.deleteDiscussion(getDb(), user.id, String(id));
+  refresh();
+}
+
+/** Gives the secret of the link, or null when the version is private now. */
+export async function setSharing(versionId: string, on: boolean): Promise<string | null> {
+  const user = await requireUser();
+  if (!(await hasExtras(getDb()))) return null;
+  return share(getDb(), user.id, String(versionId), on === true);
+}
+
+export async function savePersona(raw: unknown): Promise<{ saved: SavedPersona[] } | { errors: FieldErrors } | "full"> {
+  const user = await requireUser();
+  const persona = personaInputs.safeParse(raw);
+  if (!persona.success) return { errors: fieldErrors(persona.error) };
+  if (!(await hasExtras(getDb())) || !(await keepPersona(getDb(), user.id, persona.data))) return "full";
+  return { saved: await listPersonas(getDb(), user.id) };
+}
+
+export async function deletePersona(id: string) {
+  const user = await requireUser();
+  if (await hasExtras(getDb())) await removePersona(getDb(), user.id, String(id));
   refresh();
 }

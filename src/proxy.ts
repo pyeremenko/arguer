@@ -1,10 +1,14 @@
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { auth } from "@/auth";
 
-/** Closes every page and API by default. Pages and APIs check the user again near the data. */
+/** Everybody can open the start page, the sign-in and a shared debate (its page checks the secret in the link). */
+const isOpen = (pathname: string) =>
+  pathname === "/" || pathname === "/sign-in" || /^\/shared\/[\w-]+$/.test(pathname);
+
+/** Closes every other page and API by default. Pages and APIs check the user again near the data. */
 const guard = auth((request) => {
   const { pathname } = request.nextUrl;
-  if (request.auth?.user?.id || pathname === "/sign-in") return NextResponse.next();
+  if (request.auth?.user?.id || isOpen(pathname)) return NextResponse.next();
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }

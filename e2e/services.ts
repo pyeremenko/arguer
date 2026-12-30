@@ -40,7 +40,16 @@ const fake = createServer(async (request, response) => {
         strongestB: point("Another strong point.", 1), weakClaims: [point("A weak claim.", 1)],
         likelyOutcome: point("It depends.", 1, 2), confidence: "low", confidenceReason: "Few facts.",
       },
+      claims: { claims: [{ text: "Coffee is a drink.", replicas: [1, 2] }, { text: "Tea is a rock.", replicas: [2] }] },
+      suggestion: {
+        first: { name: "Eva", role: "Nurse", pointOfView: "Yes, it helps." },
+        second: { name: "Max", role: "Farmer", pointOfView: "No, it costs too much." },
+      },
     }[body.text.format.name]));
+  } else if (body.instructions.startsWith("You check one factual claim")) {
+    start();
+    text(body.input[0].content.includes("Tea") ? "REFUTED\nTea is a plant." : "SUPPORTED\nMany sources say so.");
+    send({ type: "response.output_text.annotation.added", annotation: { type: "url_citation", url: "https://source.test/claim", title: "A claim source" } });
   } else {
     // The second replica fails one time.
     const failure = Object.entries(failures).find(([word]) => topic.includes(word));

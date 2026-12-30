@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { signIn } from "@/auth";
-import { Button } from "@/components/ui/button";
+import { GoogleButton } from "@/components/google-button";
 import { getUser } from "@/lib/session";
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
@@ -16,14 +15,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
           {error === "AccessDenied" ? t("noAccess") : t("failed")}
         </p>
       )}
-      <form
-        action={async () => {
-          "use server";
-          await signIn("google", { redirectTo: "/" });
-        }}
-      >
-        <Button type="submit" size="lg" className="w-full">{t("google")}</Button>
-      </form>
+      <GoogleButton className="w-full" />
     </div>
   );
 }

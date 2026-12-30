@@ -2,7 +2,7 @@ export const baseURL = "http://localhost:3100";
 export const allowedEmail = "allowed@example.com";
 export const strangerEmail = "stranger@example.com";
 /** A user can run only one debate at a time, so every test gets its own user. */
-export const testerEmails = Array.from({ length: 2000 }, (_, i) => `tester-${i}@example.com`);
+export const testerEmails = Array.from({ length: 800 }, (_, i) => `tester-${i}@example.com`);
 /** Has a discussion with broken data, so its page fails. */
 export const brokenEmail = "broken@example.com";
 export const databasePort = 3102;

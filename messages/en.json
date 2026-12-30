@@ -13,12 +13,12 @@
     "title": "Sign in to Arguer",
     "google": "Continue with Google",
     "noAccess": "This Google account has no access. Ask the owner to add it, or use another account.",
-    "failed": "Sign-in did not work. Please try again."
+    "failed": "Sign-in did not work. Please try again.",
+    "invitation": "Arguer is by invitation now. Your Google account must be on the list."
   },
   "home": {
     "title": "Your discussions",
     "new": "New discussion",
-    "empty": "There are no discussions yet.",
     "status": {
       "ready": "Not started",
       "running": "Running",
@@ -34,11 +34,21 @@
     "deleteQuestion": "Delete for ever?",
     "deleteYes": "Yes, delete",
     "streamTest": "Live text test",
-    "intro": "You choose a topic and two personas. They discuss it honestly, and you can stop them, ask questions and change their words.",
     "example": "Open an example",
     "usage": "Costs",
     "renameItem": "Rename: {title}",
-    "deleteItem": "Delete: {title}"
+    "deleteItem": "Delete: {title}",
+    "personas": "Saved personas",
+    "month": "This month: {spent} of {limit}",
+    "tips": {
+      "title": "Tip",
+      "comment": "Pause a debate and ask your own question. Both personas must answer it.",
+      "edit": "Change what a persona said and continue from there. It is the fastest way to test a \"what if\".",
+      "version": "Start a new version with one changed input, for example another model. Then compare the two.",
+      "claims": "After a debate, press \"Check claims\". The site looks for the main facts on the web and shows the sources.",
+      "suggest": "No idea who should debate? Write only the topic and press \"Suggest personas\".",
+      "share": "Send a debate to a friend with a read-only link. You can turn it off at any time."
+    }
   },
   "streamTest": {
     "title": "Live text test",
@@ -82,7 +92,15 @@
       "whole": "Please enter a whole number."
     },
     "versionTitle": "New version",
-    "versionHint": "The form has the inputs of version {number}. The new version starts clean: the personas never see an older one."
+    "versionHint": "The form has the inputs of version {number}. The new version starts clean: the personas never see an older one.",
+    "suggest": "Suggest personas",
+    "suggesting": "Thinking of two personas...",
+    "suggestHint": "Uses your topic and replaces the names, roles and points of view below.",
+    "saved": "Use a saved persona",
+    "choose": "Choose...",
+    "savePersona": "Save persona",
+    "personaSaved": "Saved. You can use it in the next debates.",
+    "personasFull": "You have too many saved personas. Delete one first."
   },
   "debate": {
     "inputs": "{language}, up to {words} words, pause after {replicas}",
@@ -151,10 +169,16 @@
       "moderator_agreement": "The moderator proposes to end: the personas agree.",
       "moderator_dead_end": "The moderator proposes to end: this is a dead end.",
       "moderator_repetition": "The moderator proposes to end: the debate repeats itself.",
-      "other_running": "Another debate of yours is running now. Wait for its pause, then continue here."
+      "other_running": "Another debate of yours is running now. Wait for its pause, then continue here.",
+      "user_limit": "Your spending limit for this month is reached. The owner of the site can raise it."
     },
     "retry": "Try again",
-    "replicaReady": "Replica {number} is ready."
+    "replicaReady": "Replica {number} is ready.",
+    "checkClaims": "Check claims",
+    "checkingClaims": "The main claims are being checked on the web. This can take two minutes.",
+    "claimsLimit": "The check could go over the cost limit.",
+    "raiseAndCheck": "Raise and check",
+    "compare": "Compare versions"
   },
   "outcome": {
     "title": "Outcome estimates",
@@ -192,7 +216,12 @@
     "month": "This month",
     "total": "Total",
     "debates": "Discussions: {number}",
-    "all": "All users"
+    "all": "All users",
+    "limit": "Limit for a month, $",
+    "setLimit": "Save",
+    "limitFor": "Limit for a month in dollars: {email}",
+    "noLimit": "no limit",
+    "limitHint": "Empty: ${default} for everybody except you. Zero stops new calls."
   },
   "error": {
     "title": "Something went wrong",
@@ -202,5 +231,98 @@
   "notFound": {
     "title": "Page not found",
     "home": "Go to the start page"
+  },
+  "landing": {
+    "titleStart": "An argument where someone actually",
+    "titleMark": "changes their mind",
+    "intro": "Ask a hard question. Two AI personas debate it honestly, and you steer. Nobody tries to win. They try to get closer to the truth.",
+    "example": "Example",
+    "topic": "Should cities ban private cars from their centres?",
+    "line1": "Parked cars stand still for most of the day on the most valuable land we have. I want to give that space back to people.",
+    "line2": "You are right about the space. But my customers carry heavy things home. If they cannot drive here, they will drive to the mall.",
+    "reveal": "See who changes their mind",
+    "line3": "That is a fair point, and I cannot wave it away. What if deliveries and short stops stay, and only all-day parking goes?",
+    "line4Mark": "That changes my mind.",
+    "line4": "I was defending parking, but what I need is access. With short stops, I can support the ban.",
+    "convincing": "Maya. She answered Tom's strongest worry instead of repeating her own view.",
+    "openPoint": "What about people who cannot walk far? Nobody answered this.",
+    "how": "You are not only watching",
+    "step1": "Ask",
+    "step1Text": "Choose a topic and two people who see it differently.",
+    "step2": "Steer",
+    "step2Text": "Pause the debate, ask your own question, or change what somebody said.",
+    "step3": "Judge",
+    "step3Text": "See who was more convincing, what is still open, and which claims are weak.",
+    "promise": "What makes it different",
+    "concede": "They give in when they should.",
+    "concedeText": "A persona that loses a point says so and names the argument that did it.",
+    "check": "Facts can be checked.",
+    "checkText": "The site looks for the main claims on the web and links to the sources.",
+    "decide": "The last word is yours.",
+    "decideText": "An estimate is the opinion of a model, never proof. You see the whole debate and decide."
+  },
+  "lesson": {
+    "title": "Your first debate in three steps",
+    "intro": "It takes about five minutes. The example is already filled in, so you can start at once.",
+    "step1": "Choose a topic and two personas",
+    "step1Text": "Give each persona a role and a point of view. The best topics are questions where you are not sure yourself.",
+    "step2": "Watch, and step in",
+    "step2Text": "The text appears live. At each pause you can ask a question or edit a reply. The personas answer what you wrote.",
+    "step3": "See where it ended",
+    "step3Text": "A neutral model says who was more convincing and what is still open. Then change one thing and start a new version.",
+    "comment": "But what about people who cannot walk far?",
+    "own": "Start with my own topic",
+    "cost": "Opening the example costs nothing. A debate never goes over its cost limit without your click."
+  },
+  "personas": {
+    "title": "Saved personas",
+    "empty": "There are no saved personas yet. Press \"Save persona\" in the form of a new discussion.",
+    "hint": "To change one, use it in a new discussion and save it with the same name.",
+    "deleteItem": "Delete: {name}"
+  },
+  "claims": {
+    "title": "Claim checks",
+    "after": "Claim check after replica {number}",
+    "opinion": "A model ({model}) searched the web one time for each claim. It can be wrong, so open the sources.",
+    "nothing": "The model found no claim that can be checked on the web.",
+    "verdict": {
+      "supported": "Supported",
+      "refuted": "Refuted",
+      "mixed": "Partly true",
+      "not_found": "No good source found",
+      "failed": "Not checked: the model did not answer"
+    }
+  },
+  "share": {
+    "title": "Share and export",
+    "on": "Create a read-only link",
+    "off": "Turn the link off",
+    "onHint": "Everybody with the link can read this version, also what you add later. Costs and your email are not shown.",
+    "link": "Link",
+    "copy": "Copy",
+    "copied": "Copied",
+    "failed": "It did not work. Please try again.",
+    "markdown": "Download as Markdown",
+    "pdf": "Print or save as PDF",
+    "print": "Print or save as PDF",
+    "printHint": "In the print window, choose \"Save as PDF\".",
+    "shared": "A debate between two AI personas, made with Arguer",
+    "edited": "The listener changed this text.",
+    "listener": "The listener",
+    "tryArguer": "What is Arguer?"
+  },
+  "compare": {
+    "title": "Compare versions",
+    "left": "Left version",
+    "right": "Right version",
+    "show": "Show",
+    "different": "different",
+    "inputs": "Inputs",
+    "result": "Result",
+    "replicas": "Replicas",
+    "cost": "Cost",
+    "noOutcome": "No estimate yet",
+    "back": "Back to the discussion",
+    "version": "Version {number}"
   }
 }

@@ -21,7 +21,7 @@ export const personaModels: Model[] = [
 
 export const defaultPersonaModels = [sonnet.id, sol.id] as const;
 
-/** Opens the debate. Small and cheap. */
+/** Opens and checks the debate, suggests personas and checks claims. Small and cheap. */
 export const moderatorModel: Model = {
   id: "openai/gpt-6.1-terra", name: "GPT-6.1 Terra", inputPrice: 1, outputPrice: 5,
 };

@@ -22,4 +22,4 @@ Plan task P4.7. A visitor now sees only a sign-in button and cannot understand w
 
 ## Impact
 
-`src/proxy.ts`, `src/app/page.tsx`, the sign-out address and both message files. No migration, no new setting and no model call.
+`src/proxy.ts`, `src/app/page.tsx`, `src/components/start/` and both message files. No migration, no new setting and no model call.

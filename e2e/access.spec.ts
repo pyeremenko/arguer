@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { signInAs } from "./session";
 
 test("pages and APIs are closed without sign-in", async ({ page, request }) => {
-  for (const path of ["/", "/stream-test", "/no-such-page"]) {
+  for (const path of ["/discussions/new", "/stream-test", "/no-such-page"]) {
     await page.goto(path);
     await expect(page).toHaveURL("/sign-in");
   }
@@ -14,19 +14,21 @@ test("pages and APIs are closed without sign-in", async ({ page, request }) => {
 test("an allowed user gets in and can sign out", async ({ page, context }) => {
   await signInAs(context);
   await page.goto("/sign-in");
-  await expect(page.getByRole("heading", { name: "Your discussions" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your first debate in three steps" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/sign-in");
-  await page.goto("/");
+  await page.goto("/usage");
   await expect(page).toHaveURL("/sign-in");
 });
 
 test("a removed user and a forged session are refused", async ({ page, context }) => {
   await signInAs(context, "removed@example.com");
-  await page.goto("/");
+  await page.goto("/usage");
   await expect(page).toHaveURL("/sign-in");
   await signInAs(context, undefined, "another-secret-another-secret-another-1");
   await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("changes their mind");
+  await page.goto("/usage");
   await expect(page).toHaveURL("/sign-in");
 });
 
@@ -66,7 +68,7 @@ test("a late prefetch does not bring the session back after sign-out", async ({ 
   const late = page.waitForResponse("**/stream-test?*");
   release();
   await late;
-  await page.goto("/");
+  await page.goto("/usage");
   await expect(page).toHaveURL("/sign-in");
 });
 

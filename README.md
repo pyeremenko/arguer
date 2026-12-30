@@ -44,6 +44,8 @@ Migrations do not run at deploy. Copy `.env.production.example` to `.env.product
 npm run db:migrate:production
 ```
 
+A deploy may come before its migration only if the code checks for it, as `hasExtras()` does for migration 0002: it hides suggested and saved personas, claim checks, links and limits until their tables exist.
+
 The command takes the address only from `.env.production`, prints the database host first, and stops if the host is the same as in `.env.local`.
 
 Next.js also reads `.env.production` when you run `npm run build` or `npm start` on your computer. `.env.local` wins there, so keep every value filled in it.
@@ -53,6 +55,9 @@ Push to `main` first. GitHub runs all checks (`.github/workflows/check.yml`). Wh
 ## Who sees what
 
 - `ALLOWED_EMAILS` decides who can sign in. The first email is the owner, who also sees "Costs" (`/usage`): the cost of each user, without topics or texts.
+- Everybody can open the start page and a shared debate. All other pages need a sign-in.
+- A user can share one version with a read-only link (`/shared/<secret>`). It shows no costs, no email and no replaced text. Turning it off, deleting the debate or removing the user stops it.
+- Each user has a limit for a month (UTC): $20, or what the owner sets on "Costs". The owner has no limit until they set one.
 - Each user can have one running debate at a time.
 - Server errors are JSON lines in the log, with `severity` ERROR and `app` "arguer". This query finds them in the Logs Explorer of Google Cloud, where you can also create an email alert from it:
 

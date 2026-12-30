@@ -54,14 +54,19 @@ test("every API and page refuses a visitor, and another website", async ({ page,
   const id = "00000000-0000-4000-8000-000000000000";
   const post = (path: string, site?: string) =>
     page.request.post(path, { headers: site ? { "sec-fetch-site": site } : {} }).then((r) => r.status());
-  const work = [`/api/versions/${id}/next`, `/api/versions/${id}/outcome`];
+  const work = [`/api/versions/${id}/next`, `/api/versions/${id}/outcome`, `/api/versions/${id}/claims`];
   expect((await page.request.get(`/api/versions/${id}`)).status()).toBe(401);
+  expect((await page.request.get(`/api/versions/${id}/export`)).status()).toBe(401);
+  expect(await post("/api/personas/suggest")).toBe(401);
   for (const path of work) expect(await post(path)).toBe(401);
-  for (const path of ["/usage", "/discussions/new", `/discussions/${id}`, `/discussions/${id}/new`]) {
+  for (const path of ["/usage", "/discussions/new", `/discussions/${id}`, `/discussions/${id}/new`, `/discussions/${id}/print`, `/discussions/${id}/compare`, "/personas"]) {
     await page.goto(path);
     await expect(page).toHaveURL("/sign-in");
   }
   await signInAs(context, newTester());
+  expect((await page.request.get(`/api/versions/${id}/export`)).status()).toBe(404);
+  expect(await post("/api/personas/suggest", "same-origin")).toBe(400);
+  expect(await post("/api/personas/suggest", "cross-site")).toBe(403);
   for (const path of work) {
     expect(await post(path, "same-origin")).toBe(404);
     expect(await post(path, "same-site")).toBe(403);

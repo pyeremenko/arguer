@@ -15,8 +15,8 @@ export type Source = { url: string; title: string };
 export const versionStatus = pgEnum("version_status", ["ready", "running", "paused", "ended"]);
 export const author = pgEnum("author", ["persona_a", "persona_b", "user"]);
 export const replicaStatus = pgEnum("replica_status", ["streaming", "complete", "failed"]);
-export const assessmentKind = pgEnum("assessment_kind", ["check", "outcome"]);
-export const callPurpose = pgEnum("call_purpose", ["opening", "replica", "check", "outcome"]);
+export const assessmentKind = pgEnum("assessment_kind", ["check", "outcome", "claims"]);
+export const callPurpose = pgEnum("call_purpose", ["opening", "replica", "check", "outcome", "claims", "suggest"]);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -119,6 +119,37 @@ export const assessments = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("assessments_version_idx").on(t.versionId, t.createdAt)],
+);
+
+/** Personas that a user keeps for the next debates. */
+export const savedPersonas = pgTable(
+  "saved_personas",
+  {
+    id: id(),
+    ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    persona: jsonb("persona").$type<Persona>().notNull(),
+    /** The name in lower case: saving the same name again replaces the persona. */
+    key: text("key").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique("saved_personas_key_unique").on(t.ownerId, t.key)],
+);
+
+/** A version with a row here can be read by everybody who has the link. */
+export const shares = pgTable("shares", {
+  versionId: uuid("version_id").primaryKey().references(() => versions.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  createdAt: createdAt(),
+});
+
+/** Limits that the owner has set. A user without a row has the default limit. */
+export const userLimits = pgTable(
+  "user_limits",
+  {
+    userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+    monthlyUsd: usd("monthly_usd").notNull(),
+  },
+  (t) => [check("user_limits_not_negative", sql`${t.monthlyUsd} >= 0`)],
 );
 
 /** Every paid call. Rows outlive the discussion, so the spending total stays right. */

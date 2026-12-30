@@ -1,12 +1,34 @@
-"use client";
-
 import { useTranslations } from "next-intl";
 import type { OutcomePoint } from "@/lib/debate/moderator";
-import type { DebateView, OutcomeView } from "@/lib/debate/view";
+import type { DebateView, OutcomeView, ReplicaView } from "@/lib/debate/view";
 import { modelName } from "@/lib/openrouter/models";
 
+/** Links to the replicas that a text relies on. A removed replica is only a number. */
+export function ReplicaLinks({ numbers, known }: { numbers: number[]; known: number[] }) {
+  const t = useTranslations("outcome");
+  if (numbers.length === 0) return null;
+  return (
+    <span className="text-sm text-muted-foreground">
+      {" ("}{t("replicas")}{" "}
+      {numbers.map((number, i) => (
+        <span key={number}>
+          {i > 0 && ", "}
+          {known.includes(number)
+            ? <a href={`#replica-${number}`} className="underline underline-offset-4">{number}</a>
+            : number}
+        </span>
+      ))}
+      {")"}
+    </span>
+  );
+}
+
+export type AssessedView = Pick<DebateView, "outcomes" | "claimChecks" | "personas"> & {
+  replicas: Pick<ReplicaView, "number">[];
+};
+
 /** The newest estimate is open, the older ones are folded. */
-export function Outcomes({ view }: { view: DebateView }) {
+export function Outcomes({ view }: { view: AssessedView }) {
   const t = useTranslations("outcome");
   if (view.outcomes.length === 0) return null;
   return (
@@ -30,20 +52,7 @@ function Outcome({ outcome, names, known }: { outcome: OutcomeView; names: strin
   const point = ({ text, replicas }: OutcomePoint) => (
     <>
       {text}
-      {replicas.length > 0 && (
-        <span className="text-sm text-muted-foreground">
-          {" ("}{t("replicas")}{" "}
-          {replicas.map((number, i) => (
-            <span key={number}>
-              {i > 0 && ", "}
-              {known.includes(number)
-                ? <a href={`#replica-${number}`} className="underline underline-offset-4">{number}</a>
-                : number}
-            </span>
-          ))}
-          {")"}
-        </span>
-      )}
+      <ReplicaLinks numbers={replicas} known={known} />
     </>
   );
   const list = (title: string, points: OutcomePoint[]) => (
