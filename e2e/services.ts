@@ -33,6 +33,7 @@ const fake = createServer(async (request, response) => {
       opening: { reason: "Because.", firstSpeaker: "B", openingAngle: "What matters most?" },
       check: { reason: "Both say the same.", verdict: topic.includes("AGREE") ? "agreement" : "go_on" },
       outcome: {
+        moreConvincing: { persona: "B", ...point("Better examples.", 1) },
         agreements: [point("Both like facts.", 1, 2)], openPoints: [], strongestA: point("A strong point.", 2),
         strongestB: point("Another strong point.", 1), weakClaims: [point("A weak claim.", 1)],
         likelyOutcome: point("It depends.", 1, 2), confidence: "low", confidenceReason: "Few facts.",

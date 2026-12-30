@@ -252,7 +252,8 @@ test("an outcome estimate: limit, content, cost, out of date", async ({ page }) 
   const outcome = page.getByRole("region", { name: "Outcome estimates" });
   await expect(outcome).toContainText("Outcome estimate after replica 2");
   await expect(outcome).toContainText("This is the opinion of a model (Claude Opus 5.6), not proof.");
-  for (const text of ["It depends. (replicas 1, 2)", "Low confidence.", "Both like facts.", "Ada: A strong point.", "Bob: Another strong point.", "A weak claim.", "None."]) {
+  await expect(outcome.getByRole("heading", { level: 3 }).first()).toHaveText("Who was more convincing");
+  for (const text of ["Bob. Better examples. (replicas 1)", "It depends. (replicas 1, 2)", "Low confidence.", "Both like facts.", "Ada: A strong point.", "Bob: Another strong point.", "A weak claim.", "None."]) {
     await expect(outcome).toContainText(text);
   }
   await expect(page.getByRole("status")).toHaveText("Pause. Do you want to continue?");

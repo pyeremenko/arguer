@@ -39,6 +39,7 @@ const answer = (text: string, costUsd: number | null = 0.001) => ({
 const check = (verdict: string) => answer(JSON.stringify({ reason: "Reason.", verdict }));
 const point = { text: "Point", replicas: [2, 1, 99] };
 const outcome = answer(JSON.stringify({
+  moreConvincing: { persona: "B", ...point },
   agreements: [point], openPoints: [], strongestA: point, strongestB: point, weakClaims: [],
   likelyOutcome: point, confidence: "low", confidenceReason: "Few facts.",
 }));
@@ -348,6 +349,7 @@ test("outcome: cost, replica numbers, edits, out of date", async () => {
   assert.equal(now.outcomes[0].lastReplicaNumber, 4);
   assert.equal(now.outcomes[0].outdated, false, "it read the edited text");
   assert.deepEqual(now.outcomes[0].result.likelyOutcome.replicas, [1, 2], "only real replicas");
+  assert.deepEqual(now.outcomes[0].result.moreConvincing, { persona: "B", text: "Point", replicas: [1, 2] });
   assert.equal(now.spentUsd.toFixed(6), "0.008000");
   const sent = requests.at(-1)!;
   assert.match(sent.input[0].content, /\[1\] Bob \(the listener changed this text\):\nChanged/);

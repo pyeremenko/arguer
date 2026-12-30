@@ -57,6 +57,17 @@ function Outcome({ outcome, names, known }: { outcome: OutcomeView; names: strin
   return (
     <div className="mt-3 grid gap-4 leading-7 wrap-anywhere">
       <p className="text-sm leading-6 text-muted-foreground">{t("opinion", { model: modelName(outcome.model) })}</p>
+      {result.moreConvincing && (
+        <div>
+          <h3 className="font-medium">{t("moreConvincing")}</h3>
+          <p>
+            <strong>
+              {result.moreConvincing.persona === "equal" ? t("equal") : names[result.moreConvincing.persona === "A" ? 0 : 1]}.
+            </strong>{" "}
+            {point(result.moreConvincing)}
+          </p>
+        </div>
+      )}
       <div>
         <h3 className="font-medium">{t("likely")}</h3>
         <p>{point(result.likelyOutcome)}</p>

@@ -5,6 +5,7 @@
 - [x] 1.1 Add the instructions, the schema and the safe reading
 - [x] 1.2 Add the engine function and the API
 - [x] 1.3 Show the estimates in both languages
+- [x] 1.4 Start with who was more convincing
 
 ## 2. Checks
 

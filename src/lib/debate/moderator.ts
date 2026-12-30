@@ -80,6 +80,10 @@ const point = z.object({
   replicas: z.array(z.number()).describe("Numbers of the replicas that this relies on"),
 });
 const outcome = z.object({
+  moreConvincing: z.object({
+    persona: z.enum(["A", "B", "equal"]).describe("A is the first persona, B is the second"),
+    ...point.shape,
+  }).describe("Who was more convincing, and the main reason"),
   agreements: z.array(point).describe("What both accept now"),
   openPoints: z.array(point).describe("What still divides them, or what nobody answered"),
   strongestA: point.describe("The strongest argument of the first persona"),
@@ -89,7 +93,9 @@ const outcome = z.object({
   confidence: z.enum(["low", "medium", "high"]),
   confidenceReason: z.string().describe("One short sentence: why this confidence"),
 });
-export type OutcomeResult = z.infer<typeof outcome>;
+type NewOutcome = z.infer<typeof outcome>;
+/** Estimates from before 30 Dec 2026 do not say who was more convincing. */
+export type OutcomeResult = Omit<NewOutcome, "moreConvincing"> & Partial<Pick<NewOutcome, "moreConvincing">>;
 export type OutcomePoint = z.infer<typeof point>;
 
 export function outcomeRequest(context: DebateContext, replicas: TranscriptReplica[]): ModelRequest {
@@ -97,6 +103,8 @@ export function outcomeRequest(context: DebateContext, replicas: TranscriptRepli
     model: outcomeModel.id,
     instructions: `You are a neutral judge of arguments. Two people debated a topic. Estimate where the debate stands.
 - Judge the arguments, not the style, the length or who spoke last.
+- First decide in "moreConvincing" who argued better: whose arguments were better supported and answered the other side better. Choose "equal" only if you really see no difference. A persona that honestly conceded a point does not lose for that alone.
+- More convincing does not mean right. Judge the topic itself only in "likelyOutcome".
 - An agreement of both does not make a claim true. If both accept something without good evidence, put it in "weakClaims".
 - If the arguments do not decide the question, say so in "likelyOutcome" and choose a low confidence.
 - The first persona is ${context.personas[0].name}, the second is ${context.personas[1].name}. Use their names.
@@ -121,6 +129,7 @@ export function readOutcome(text: string, replicas: Pick<TranscriptReplica, "num
     const result = outcome.parse(JSON.parse(text));
     return {
       ...result,
+      moreConvincing: { persona: result.moreConvincing.persona, ...clean(result.moreConvincing) },
       agreements: result.agreements.map(clean),
       openPoints: result.openPoints.map(clean),
       strongestA: clean(result.strongestA),

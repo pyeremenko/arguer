@@ -71,6 +71,7 @@ async function main() {
     ...estimated.flatMap(({ transcript, result }) => [
       `## Outcome: ${transcript.topic}`, "",
       ...(result ? [
+        `**More convincing:** ${result.moreConvincing?.persona}. ${result.moreConvincing ? point(result.moreConvincing) : ""}`, "",
         `**Likely:** ${point(result.likelyOutcome)}`, "",
         `**Confidence:** ${result.confidence}. ${result.confidenceReason}`, "",
         ...list("Agreements", result.agreements), ...list("Open points", result.openPoints),

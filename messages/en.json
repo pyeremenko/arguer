@@ -162,7 +162,9 @@
     "strongest": "Strongest arguments",
     "weakClaims": "Claims without good evidence",
     "none": "None.",
-    "replicas": "replicas"
+    "replicas": "replicas",
+    "moreConvincing": "Who was more convincing",
+    "equal": "Both equally"
   },
   "notFound": {
     "title": "Page not found",

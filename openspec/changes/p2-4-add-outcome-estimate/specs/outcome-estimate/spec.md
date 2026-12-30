@@ -6,11 +6,15 @@ This capability describes the opinion of a neutral model about a debate. See the
 ## ADDED Requirements
 
 ### Requirement: Estimate on request
-The site SHALL make an estimate only after a click. It SHALL show agreements, open points, the strongest argument of each side, claims without good evidence, the likely outcome and the confidence, with the numbers of the replicas.
+The site SHALL make an estimate only after a click. It SHALL start with who was more convincing and why. Then it SHALL show agreements, open points, the strongest argument of each side, claims without good evidence, the likely outcome and the confidence, with the numbers of the replicas.
 
 #### Scenario: Estimate
 - **WHEN** the user clicks "Estimate outcome"
 - **THEN** all parts are shown, and the cost is in the total
+
+#### Scenario: Older estimate
+- **WHEN** an estimate was made before this part existed
+- **THEN** it is shown without it
 
 #### Scenario: Cost limit
 - **WHEN** the estimate could go over the cost limit
