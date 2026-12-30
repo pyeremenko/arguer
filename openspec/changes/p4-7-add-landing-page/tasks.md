@@ -7,6 +7,7 @@
 - [x] 1.3 Build the look for a visitor
 - [x] 1.4 Build the lesson for a new user
 - [x] 1.5 Build the look for a user with debates
+- [x] 1.6 Add full-width blocks with gradients to all three looks
 
 ## 2. Checks
 

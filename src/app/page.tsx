@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { DiscussionItem } from "@/components/discussion-item";
+import { Band } from "@/components/start/band";
 import { Lesson } from "@/components/start/lesson";
 import { Visitor } from "@/components/start/visitor";
 import { buttonVariants } from "@/components/ui/button";
@@ -29,10 +30,12 @@ async function Discussions({ discussions }: { discussions: Awaited<ReturnType<ty
   const tips = ["comment", "edit", "version", ...(extras ? (["claims", "suggest", "share"] as const) : [])] as const;
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{t("title")}</h1>
-        <Link href="/discussions/new" className={buttonVariants({ size: "lg" })}>{t("new")}</Link>
-      </div>
+      <Band look="dawn" className="py-8 sm:py-10">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold">{t("title")}</h1>
+          <Link href="/discussions/new" className={buttonVariants({ size: "lg" })}>{t("new")}</Link>
+        </div>
+      </Band>
       <ul className="divide-y rounded-xl border">
         {discussions.map((discussion) => <DiscussionItem key={discussion.id} {...discussion} />)}
       </ul>

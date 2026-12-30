@@ -13,6 +13,11 @@ async function runToPause(page: Page) {
 test("the start page has three looks", async ({ page, context }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("An argument where someone actually changes their mind");
+  // The coloured blocks go from edge to edge, and the last two touch each other.
+  const blocks = await page.locator("main > section").evaluateAll((all) => all.map((block) => block.getBoundingClientRect().toJSON()));
+  const width = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(blocks.map((block) => [block.left, block.width])).toEqual([[0, width], [0, width], [0, width]]);
+  expect(blocks[2].top).toBeCloseTo(blocks[1].bottom, 0);
   await expect(page.getByText("That changes my mind.")).toHaveCount(0);
   await page.getByRole("button", { name: "See who changes their mind" }).click();
   await expect(page.getByText("That changes my mind.")).toBeVisible();

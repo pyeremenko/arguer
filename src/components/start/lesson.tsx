@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { buttonVariants } from "@/components/ui/button";
+import { Band } from "./band";
 
 /** For a signed-in user without debates. The pictures look like the real controls. */
 export async function Lesson() {
@@ -36,17 +37,17 @@ export async function Lesson() {
     ),
   };
   return (
-    <div className="grid gap-10 sm:py-4">
-      <header className="grid gap-3">
+    <>
+      <Band look="dawn" className="gap-3 py-12 sm:py-16">
         <h1 className="text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl">{t("title")}</h1>
-        <p className="max-w-xl text-lg leading-8 text-muted-foreground">{t("intro")}</p>
+        <p className="max-w-xl text-lg leading-8">{t("intro")}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <Link href="/discussions/new?example=1" className={cn(buttonVariants({ size: "lg" }), "h-11 px-5 text-base")}>{home("example")}</Link>
           <Link href="/discussions/new" className={cn(buttonVariants({ size: "lg", variant: "outline" }), "h-11 px-5 text-base")}>{t("own")}</Link>
         </div>
-        <p className="text-sm text-muted-foreground">{t("cost")}</p>
-      </header>
-      <ol className="grid gap-8">
+        <p className="text-sm">{t("cost")}</p>
+      </Band>
+      <ol className="grid gap-8 py-6 *:first:border-t-0">
         {([1, 2, 3] as const).map((n) => (
           <li key={n} className="grid gap-4 border-t pt-6 sm:grid-cols-2">
             <div className="grid content-start gap-1">
@@ -57,6 +58,6 @@ export async function Lesson() {
           </li>
         ))}
       </ol>
-    </div>
+    </>
   );
 }

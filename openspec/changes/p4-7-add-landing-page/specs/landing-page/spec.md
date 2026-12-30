@@ -29,3 +29,10 @@ For a signed-in user with debates, the start page SHALL show the debates first a
 #### Scenario: After the first debate
 - **WHEN** the user made the first debate and returns to the start page
 - **THEN** the list is at the top, with "New discussion" next to it
+
+### Requirement: Colourful blocks
+The start page SHALL have blocks with abstract multi-colour gradients from edge to edge, in all three looks and both themes. Text on them SHALL stay easy to read.
+
+#### Scenario: Small phone
+- **WHEN** the start page opens on a screen of 360 px
+- **THEN** the blocks fill the whole width, and the page has no sideways scroll
