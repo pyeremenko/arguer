@@ -10,4 +10,4 @@
 ## 2. Checks
 
 - [x] 2.1 Browser tests: no session, allowed user, removed user, API without sign-in, sign out
-- [ ] 2.2 (owner) Create the Google client; check that both accounts get in and another account does not
+- [x] 2.2 (owner) Create the Google client; check that both accounts get in and another account does not

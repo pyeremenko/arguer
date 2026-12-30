@@ -15,4 +15,4 @@
 ## 3. Checks
 
 - [x] 3.1 Test the migration, write and read, unique numbers and delete on PGlite
-- [ ] 3.2 (owner) Create two Neon databases and run the migration on both
+- [x] 3.2 (owner) Create two Neon databases and run the migration on both

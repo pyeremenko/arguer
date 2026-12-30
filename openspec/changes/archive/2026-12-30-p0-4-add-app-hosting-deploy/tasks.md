@@ -10,5 +10,5 @@
 ## 2. Host
 
 - [x] 2.1 Add `apphosting.yaml`
-- [ ] 2.2 (owner) Create the Firebase project, the backend and the secrets, and deploy
-- [ ] 2.3 (owner) Sign in on the public address and run the live text test for 2 minutes
+- [x] 2.2 (owner) Create the Firebase project, the backend and the secrets, and deploy
+- [x] 2.3 (owner) Sign in on the public address and run the live text test for 2 minutes
