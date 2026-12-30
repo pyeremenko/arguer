@@ -8,4 +8,4 @@
 
 ## 2. Result
 
-- [ ] 2.1 (owner) Run `npm run debate:try`: role and language are kept, and 9 of 10 replicas are within the word limit
+- [x] 2.1 (owner) Run `npm run debate:try`: role and language are kept, and 9 of 10 replicas are within the word limit

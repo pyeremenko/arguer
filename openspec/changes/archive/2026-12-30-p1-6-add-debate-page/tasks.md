@@ -9,4 +9,4 @@
 ## 2. Checks
 
 - [x] 2.1 Browser tests with a fake OpenRouter: full debate, pause, reload, cost limit, safe text
-- [ ] 2.2 (owner) A real debate of 8 replicas with one pause on a computer and a phone, with web search for one persona
+- [x] 2.2 (owner) A real debate of 8 replicas with one pause on a computer and a phone, with web search for one persona
