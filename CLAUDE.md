@@ -7,7 +7,8 @@ Development plan: https://claude.ai/artifact/5pzi7noZLev4syoVKbxL44. Read the ta
 - Each task is one OpenSpec change, for example `p1-3-add-persona-prompts`. Archive it only when its "Done when" is true.
 - Run `npm run check` before you say that a change is done.
 - The owner pays for every OpenRouter call. Never add a call without a cost check. Never run `openrouter:probe`, `debate:try`, `moderator:try` or `quality:try` without being asked.
-- Never write an allowed email, a key or a database address in the repository.
+- Never write an allowed email, a key or a database address in the repository. The only exception is `ADMIN_EMAIL` in `src/lib/access.ts`; use the constant everywhere else.
+- Everybody can sign in with Google (`getPerson()`), but only allowed emails have access (`getUser()`, `requireUser()`). Use `getPerson()` only for the start page, the sign-in and the header.
 - Every page calls `requireUser()` and every API calls `getUser()`. Only `/`, `/sign-in` and `/shared/<secret>` are open. A shared page must not send costs, emails or original texts to the browser. `src/proxy.ts` is only the first layer.
 - All model calls go through `src/lib/debate/engine.ts`. It reserves the highest possible cost in `llm_calls` before a call. It also checks the limit of the version and the monthly limit of the user.
 - New paid APIs use `paidUser()` from `src/lib/paid-request.ts`.

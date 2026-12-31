@@ -54,10 +54,11 @@ Push to `main` first. GitHub runs all checks (`.github/workflows/check.yml`). Wh
 
 ## Who sees what
 
-- `ALLOWED_EMAILS` decides who can sign in. The first email is the owner, who also sees "Costs" (`/usage`): the cost of each user, without topics or texts.
+- Every Google account with a verified email can sign in, but only the emails in `ALLOWED_EMAILS` can use the site. Other people see one page that says that Arguer is by invitation.
+- The admin is `ADMIN_EMAIL` in `src/lib/access.ts`. The admin always has access and is the only person who sees "Users and costs" (`/usage`): everybody who ever signed in, with or without access, and their costs, without topics or texts.
 - Everybody can open the start page and a shared debate. All other pages need a sign-in.
 - A user can share one version with a read-only link (`/shared/<secret>`). It shows no costs, no email and no replaced text. Turning it off, deleting the debate or removing the user stops it.
-- Each user has a limit for a month (UTC): $20, or what the owner sets on "Costs". The owner has no limit until they set one.
+- Each user has a limit for a month (UTC): $20, or what the admin sets on "Users and costs". The admin has no limit until they set one.
 - Each user can have one running debate at a time.
 - Server errors are JSON lines in the log, with `severity` ERROR and `app` "arguer". This query finds them in the Logs Explorer of Google Cloud, where you can also create an email alert from it:
 

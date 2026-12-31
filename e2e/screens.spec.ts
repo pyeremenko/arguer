@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import en from "../messages/en.json";
 import ru from "../messages/ru.json";
-import { allowedEmail, brokenEmail } from "./env";
+import { adminEmail, brokenEmail, unlistedEmail } from "./env";
 import { unique } from "./debate";
 import { brokenDiscussionId, newTester, signInAs } from "./session";
 
@@ -15,7 +15,7 @@ async function check(page: Page, screen: string) {
   const problems = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
   expect.soft(problems, screen).toEqual([]);
   expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), `${screen}: width`).toBeLessThanOrEqual(page.viewportSize()!.width);
-  expect.soft(await page.locator("body").innerText(), screen).not.toMatch(/\b(home|landing|lesson|form|debate|outcome|claims|share|compare|personas|usage|header|error)\.\w+/);
+  expect.soft(await page.locator("body").innerText(), screen).not.toMatch(/\b(signIn|home|landing|lesson|form|debate|outcome|claims|share|compare|personas|usage|header|error)\.\w+/);
 }
 
 /** The screens in three parts that run at the same time. */
@@ -47,6 +47,11 @@ screens("start and form", async (page, context, m) => {
   await page.waitForTimeout(1700); // the text appears slowly
   await check(page, "start page, the end of the example");
 
+  await signInAs(context, unlistedEmail);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: m.signIn.invitation })).toBeVisible();
+  await check(page, "no access");
+
   await signInAs(context, newTester());
   await page.goto("/");
   await expect(page.getByText(m.lesson.title)).toBeVisible();
@@ -67,7 +72,7 @@ screens("start and form", async (page, context, m) => {
   await check(page, "saved personas");
   await page.goto("/no-such-page");
   await check(page, "not found");
-  await signInAs(context, allowedEmail);
+  await signInAs(context, adminEmail);
   await page.goto("/usage");
   await check(page, "costs");
   await signInAs(context, brokenEmail);

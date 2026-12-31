@@ -3,7 +3,7 @@ import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
-import { isAllowedEmail, maySignIn, normalizeEmail } from "@/lib/access";
+import { maySignIn, normalizeEmail } from "@/lib/access";
 
 async function saveUser(email: string, name: string | null) {
   const [user] = await getDb()
@@ -21,10 +21,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   pages: { signIn: "/sign-in", error: "/sign-in" },
   providers: [Google({ authorization: { params: { prompt: "select_account" } } })],
   callbacks: {
+    // Only authentication. src/lib/session.ts checks on every request who may use the site.
     signIn: ({ profile }) => maySignIn(profile),
     async jwt({ token, account, profile }) {
-      // Runs on every request: null ends the session of a person who left the list.
-      if (!isAllowedEmail(token.email)) return null;
       if (account && profile?.email) {
         token.userId = await saveUser(normalizeEmail(profile.email), profile.name ?? null);
       }

@@ -351,6 +351,7 @@ export async function listUsage(db: Db) {
     .select({
       id: users.id,
       email: users.email,
+      createdAt: users.createdAt,
       discussions: sql`(select count(*) from ${discussions} where ${discussions.ownerId} = ${users.id})`.mapWith(Number),
       totalUsd: sql`coalesce(${cost.total}, 0)`.mapWith(Number),
       monthUsd: sql`coalesce(${cost.month}, 0)`.mapWith(Number),

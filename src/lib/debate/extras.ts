@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { and, asc, count, eq, sql } from "drizzle-orm";
 import { discussions, savedPersonas, shares, userLimits, users, versions, type Persona } from "../../db/schema";
 import type { Db } from "../../db/types";
-import { isAllowedEmail, isOwnerEmail } from "../access";
+import { isAllowedEmail, isAdminEmail } from "../access";
 import { isUuid, readView } from "./store";
 
 // Saved personas, share links and monthly limits (Phase 4). Their tables come with migration 0002.
@@ -82,11 +82,11 @@ export async function getSharedView(db: Db, token: string) {
   return readView(db, eq(versions.id, share.versionId));
 }
 
-/** For every user except the owner, until the owner sets another limit. */
+/** For every user except the admin, until the admin sets another limit. */
 export const defaultMonthlyUsd = 20;
 export const maxMonthlyUsd = 1000;
 
-const limitFor = (email: string, set: number | undefined) => set ?? (isOwnerEmail(email) ? null : defaultMonthlyUsd);
+const limitFor = (email: string, set: number | undefined) => set ?? (isAdminEmail(email) ? null : defaultMonthlyUsd);
 
 /** null: no limit. */
 export async function getMonthlyLimit(db: Db, user: { id: string; email: string }) {
@@ -101,7 +101,7 @@ export async function listMonthlyLimits(db: Db, people: { id: string; email: str
   return new Map(people.map(({ id, email }) => [id, limitFor(email, set.get(id))]));
 }
 
-/** null brings the default back. The caller must be the owner. */
+/** null brings the default back. The caller must be the admin. */
 export async function setMonthlyLimit(db: Db, userId: string, usd: number | null) {
   if (!isUuid(userId)) return;
   if (usd === null) await db.delete(userLimits).where(eq(userLimits.userId, userId));

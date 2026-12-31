@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isAllowedEmail, isOwnerEmail, maySignIn } from "./access";
+import { ADMIN_EMAIL, isAdminEmail, isAllowedEmail, maySignIn } from "./access";
 
 const list = " One@Example.com, two@example.com ,";
 
@@ -15,20 +15,23 @@ test("refuses other emails and parts of emails", () => {
   }
 });
 
-test("an empty list allows nobody", () => {
-  for (const empty of ["", " , "]) assert.equal(isAllowedEmail("one@example.com", empty), false);
+test("an empty list allows only the admin", () => {
+  for (const empty of ["", " , "]) {
+    assert.equal(isAllowedEmail("one@example.com", empty), false);
+    assert.equal(isAllowedEmail(ADMIN_EMAIL, empty), true);
+  }
 });
 
-test("needs a verified email", () => {
-  const email = "one@example.com";
-  assert.equal(maySignIn({ email, email_verified: true }, list), true);
-  assert.equal(maySignIn({ email, email_verified: false }, list), false);
-  assert.equal(maySignIn({ email }, list), false);
-  assert.equal(maySignIn(undefined, list), false);
+test("every verified Google email may sign in", () => {
+  const email = "nobody@example.com";
+  assert.equal(maySignIn({ email, email_verified: true }), true);
+  assert.equal(maySignIn({ email, email_verified: false }), false);
+  assert.equal(maySignIn({ email }), false);
+  assert.equal(maySignIn({ email_verified: true }), false);
+  assert.equal(maySignIn(undefined), false);
 });
 
-test("the first email is the owner", () => {
-  assert.equal(isOwnerEmail("ONE@example.com", list), true);
-  assert.equal(isOwnerEmail("two@example.com", list), false);
-  for (const empty of ["", " , "]) assert.equal(isOwnerEmail("", empty), false);
+test("only one email is the admin", () => {
+  assert.equal(isAdminEmail(` ${ADMIN_EMAIL.toUpperCase()}`), true);
+  for (const email of ["one@example.com", `x${ADMIN_EMAIL}`, ""]) assert.equal(isAdminEmail(email), false);
 });

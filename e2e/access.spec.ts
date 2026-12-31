@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { unlistedEmail } from "./env";
 import { signInAs } from "./session";
 
 test("pages and APIs are closed without sign-in", async ({ page, request }) => {
@@ -21,20 +22,37 @@ test("an allowed user gets in and can sign out", async ({ page, context }) => {
   await expect(page).toHaveURL("/sign-in");
 });
 
-test("a removed user and a forged session are refused", async ({ page, context }) => {
-  await signInAs(context, "removed@example.com");
-  await page.goto("/usage");
+test("a person who is not on the list signs in, but gets no access", async ({ page, context }) => {
+  await signInAs(context, unlistedEmail);
+  await page.goto("/sign-in");
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Arguer is by invitation now. Your Google account must be on the list.");
+  await expect(page.getByText(`You are signed in as ${unlistedEmail}`)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use another account" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "New discussion" })).toHaveCount(0);
+  for (const path of ["/discussions/new", "/personas", "/usage", "/stream-test", "/no-such-page"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL("/");
+  }
+  expect((await page.request.get("/api/stream-test")).status()).toBe(403);
+  const suggest = await page.request.post("/api/personas/suggest", { data: { topic: "Coffee", language: "en" }, headers: { "sec-fetch-site": "same-origin" } });
+  expect(suggest.status()).toBe(403);
+  await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/sign-in");
+});
+
+test("a forged session is refused", async ({ page, context }) => {
   await signInAs(context, undefined, "another-secret-another-secret-another-1");
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("changes their mind");
+  await expect(page.getByText("by invitation")).toHaveCount(0);
   await page.goto("/usage");
   await expect(page).toHaveURL("/sign-in");
 });
 
-test("the sign-in page explains a refused account", async ({ page }) => {
+test("the sign-in page explains an email that Google has not verified", async ({ page }) => {
   await page.goto("/sign-in?error=AccessDenied");
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("has no access");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("has not verified");
 });
 
 test("the button leads to Google with the right return address", async ({ page }) => {

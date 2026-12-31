@@ -2,7 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { signIn } from "@/auth";
 import { Button } from "./ui/button";
 
-export async function GoogleButton({ className }: { className?: string }) {
+export async function GoogleButton({ className, label }: { className?: string; label?: string }) {
   const t = await getTranslations("signIn");
   return (
     <form
@@ -11,7 +11,7 @@ export async function GoogleButton({ className }: { className?: string }) {
         await signIn("google", { redirectTo: "/" });
       }}
     >
-      <Button type="submit" size="lg" className={className}>{t("google")}</Button>
+      <Button type="submit" size="lg" className={className}>{label ?? t("google")}</Button>
     </form>
   );
 }

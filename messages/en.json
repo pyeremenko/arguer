@@ -12,9 +12,11 @@
   "signIn": {
     "title": "Sign in to Arguer",
     "google": "Continue with Google",
-    "noAccess": "This Google account has no access. Ask the owner to add it, or use another account.",
+    "noAccess": "You are signed in as {email}, but this account is not on the list yet. Ask the person who told you about Arguer to add it.",
     "failed": "Sign-in did not work. Please try again.",
-    "invitation": "Arguer is by invitation now. Your Google account must be on the list."
+    "invitation": "Arguer is by invitation now. Your Google account must be on the list.",
+    "another": "Use another account",
+    "notVerified": "Google has not verified the email of this account. Please use another account."
   },
   "home": {
     "title": "Your discussions",
@@ -35,7 +37,7 @@
     "deleteYes": "Yes, delete",
     "streamTest": "Live text test",
     "example": "Open an example",
-    "usage": "Costs",
+    "usage": "Users and costs",
     "renameItem": "Rename: {title}",
     "deleteItem": "Delete: {title}",
     "personas": "Saved personas",
@@ -210,7 +212,7 @@
     "viewB": "No. Without cars, small shops lose their customers."
   },
   "usage": {
-    "title": "Costs",
+    "title": "Users and costs",
     "hint": "The cost of all model calls, also from deleted discussions. Months are in UTC.",
     "user": "User",
     "month": "This month",
@@ -221,7 +223,11 @@
     "setLimit": "Save",
     "limitFor": "Limit for a month in dollars: {email}",
     "noLimit": "no limit",
-    "limitHint": "Empty: ${default} for everybody except you. Zero stops new calls."
+    "limitHint": "Empty: ${default} for everybody except you. Zero stops new calls.",
+    "access": "Has access",
+    "noAccess": "No access: not on the list",
+    "since": "First sign-in: {date}",
+    "accessHint": "The table shows everybody who signed in with Google. To give access, add the email to ALLOWED_EMAILS and start a new rollout."
   },
   "error": {
     "title": "Something went wrong",

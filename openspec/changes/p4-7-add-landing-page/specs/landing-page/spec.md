@@ -6,7 +6,7 @@ This capability describes the three looks of the start page. See the development
 ## ADDED Requirements
 
 ### Requirement: Page for a visitor
-Without sign-in, the start page SHALL explain what Arguer does, show a short example debate marked as an example, and offer the sign-in. It SHALL say that access is by invitation. It SHALL hold no data of any user.
+Without sign-in, the start page SHALL explain what Arguer does, show a short example debate marked as an example, and offer the sign-in. It SHALL hold no data of any user.
 
 #### Scenario: First look
 - **WHEN** a person who is not signed in opens the start page

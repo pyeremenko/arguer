@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { GoogleButton } from "@/components/google-button";
-import { getUser } from "@/lib/session";
+import { getPerson } from "@/lib/session";
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
-  if (await getUser()) redirect("/");
+  if (await getPerson()) redirect("/");
   const t = await getTranslations("signIn");
   const { error } = await searchParams;
   return (
@@ -12,7 +12,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
       <h1 className="text-2xl font-semibold">{t("title")}</h1>
       {error && (
         <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-          {error === "AccessDenied" ? t("noAccess") : t("failed")}
+          {error === "AccessDenied" ? t("notVerified") : t("failed")}
         </p>
       )}
       <GoogleButton className="w-full" />

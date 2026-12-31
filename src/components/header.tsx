@@ -4,7 +4,7 @@ import { signOut } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { setLocale } from "@/i18n/actions";
 import { locales } from "@/i18n/locales";
-import { getUser } from "@/lib/session";
+import { getPerson } from "@/lib/session";
 import { ThemeButton } from "./theme-button";
 
 export async function Header() {
@@ -12,7 +12,7 @@ export async function Header() {
     getTranslations("header"),
     getTranslations("app"),
     getLocale(),
-    getUser(),
+    getPerson(),
   ]);
 
   return (

@@ -3,19 +3,23 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { DiscussionItem } from "@/components/discussion-item";
 import { Band } from "@/components/start/band";
 import { Lesson } from "@/components/start/lesson";
+import { NoAccess } from "@/components/start/no-access";
 import { Visitor } from "@/components/start/visitor";
 import { buttonVariants } from "@/components/ui/button";
 import { getDb } from "@/db";
-import { isOwnerEmail } from "@/lib/access";
+import { isAdminEmail } from "@/lib/access";
 import { getMonthlyLimit, hasExtras } from "@/lib/debate/extras";
 import { listDiscussions, monthSpentUsd } from "@/lib/debate/store";
 import { usd } from "@/lib/format";
-import { getUser, type CurrentUser } from "@/lib/session";
+import { getPerson, getUser, type CurrentUser } from "@/lib/session";
 
-/** One address, three looks: a visitor, a user without debates, and a user with debates. */
+/** One address, four looks: a visitor, a person without access, a user without debates, and a user with debates. */
 export default async function StartPage() {
   const user = await getUser();
-  if (!user) return <Visitor />;
+  if (!user) {
+    const person = await getPerson();
+    return person ? <NoAccess email={person.email} /> : <Visitor />;
+  }
   const discussions = await listDiscussions(getDb(), user.id);
   return (
     <>
@@ -54,7 +58,7 @@ async function Footer({ user }: { user: CurrentUser }) {
   return (
     <p className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
       {extras && <Link href="/personas" className={link}>{t("personas")}</Link>}
-      {isOwnerEmail(user.email) && <Link href="/usage" className={link}>{t("usage")}</Link>}
+      {isAdminEmail(user.email) && <Link href="/usage" className={link}>{t("usage")}</Link>}
       <Link href="/stream-test" className={link}>{t("streamTest")}</Link>
       {limit !== null && (
         <span className="text-muted-foreground tabular-nums">

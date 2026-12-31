@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { getDb } from "@/db";
-import { isOwnerEmail } from "@/lib/access";
+import { isAdminEmail, isAllowedEmail } from "@/lib/access";
 import { defaultMonthlyUsd, hasExtras, listMonthlyLimits } from "@/lib/debate/extras";
 import { listUsage } from "@/lib/debate/store";
 import { usd } from "@/lib/format";
@@ -13,9 +13,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("usage"))("title") };
 }
 
-/** For the owner, who pays. Shows no topics and no texts. */
+/** Everybody who ever signed in, for the admin, who pays. Shows no topics and no texts. */
 export default async function UsagePage() {
-  if (!isOwnerEmail((await requireUser()).email)) notFound();
+  if (!isAdminEmail((await requireUser()).email)) notFound();
   const [t, format, rows] = await Promise.all([getTranslations("usage"), getFormatter(), listUsage(getDb())]);
   const [limits, canLimit] = await Promise.all([listMonthlyLimits(getDb(), rows), hasExtras(getDb())]);
   const total = (key: "monthUsd" | "totalUsd") => rows.reduce((sum, row) => sum + row[key], 0);
@@ -24,6 +24,7 @@ export default async function UsagePage() {
     <>
       <h1 className="text-2xl font-semibold">{t("title")}</h1>
       <p className="text-sm text-muted-foreground">{t("hint")} {canLimit && t("limitHint", { default: defaultMonthlyUsd })}</p>
+      <p className="text-sm text-muted-foreground">{t("accessHint")}</p>
       <div className="rounded-xl border">
         <table className="w-full text-sm">
           <thead>
@@ -38,8 +39,12 @@ export default async function UsagePage() {
               <tr key={row.id} className="border-b">
                 <th scope="row" className="p-3 text-left font-normal wrap-anywhere">
                   {row.email}
+                  <span className="block text-muted-foreground">
+                    {isAllowedEmail(row.email) ? t("access") : <strong className="font-medium text-foreground">{t("noAccess")}</strong>}
+                  </span>
+                  <span className="block text-muted-foreground">{t("since", { date: format.dateTime(row.createdAt, { dateStyle: "medium" }) })}</span>
                   <span className="block text-muted-foreground">{t("debates", { number: row.discussions })}</span>
-                  {canLimit && <LimitForm userId={row.id} email={row.email} limit={limits.get(row.id) ?? null} />}
+                  {canLimit && isAllowedEmail(row.email) && <LimitForm userId={row.id} email={row.email} limit={limits.get(row.id) ?? null} />}
                 </th>
                 {money(row.monthUsd)}{money(row.totalUsd)}
               </tr>

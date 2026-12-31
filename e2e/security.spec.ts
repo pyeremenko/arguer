@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { create, names, unique } from "./debate";
-import { allowedEmail, testEnv } from "./env";
+import { adminEmail, testEnv, unlistedEmail } from "./env";
 import { newTester, signInAs } from "./session";
 
 test("the whole journey, and no key ever reaches the browser", async ({ page, context }) => {
@@ -47,6 +47,7 @@ test("the browser files name no server setting", () => {
   expect(files.length).toBeGreaterThan(5);
   for (const file of files) {
     expect(readFileSync(`.next/static/${file}`, "utf8"), file).not.toMatch(/OPENROUTER_API_KEY|AUTH_SECRET|DATABASE_URL|ALLOWED_EMAILS/);
+    expect(readFileSync(`.next/static/${file}`, "utf8").includes(adminEmail), file).toBe(false);
   }
 });
 
@@ -82,7 +83,7 @@ test("security headers", async ({ request }) => {
   expect(headers["strict-transport-security"]).toContain("max-age");
 });
 
-test("only the owner sees the costs", async ({ page, context }) => {
+test("only the admin sees the users and costs", async ({ page, context }) => {
   const tester = newTester();
   await signInAs(context, tester);
   await create(page, unique("Costs"));
@@ -91,12 +92,16 @@ test("only the owner sees the costs", async ({ page, context }) => {
   await page.goto("/usage");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await page.goto("/");
-  await expect(page.getByRole("link", { name: "Costs", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Users and costs", exact: true })).toHaveCount(0);
 
-  await signInAs(context, allowedEmail);
+  await signInAs(context, adminEmail);
   await page.goto("/");
-  await page.getByRole("link", { name: "Costs", exact: true }).click();
+  await page.getByRole("link", { name: "Users and costs", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: tester })).toContainText("$0.04");
+  await expect(page.getByRole("row").filter({ hasText: tester })).toContainText("Has access");
+  const unlisted = page.getByRole("row").filter({ hasText: unlistedEmail });
+  await expect(unlisted).toContainText("No access: not on the list");
+  await expect(unlisted.getByRole("textbox")).toHaveCount(0);
 });
 
 test("a second debate waits for the first one", async ({ page, context }) => {

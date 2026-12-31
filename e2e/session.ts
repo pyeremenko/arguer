@@ -1,10 +1,10 @@
 import { test, type BrowserContext } from "@playwright/test";
 import { encode } from "next-auth/jwt";
-import { allowedEmail, baseURL, brokenEmail, strangerEmail, testEnv, testerEmails } from "./env";
+import { adminEmail, baseURL, brokenEmail, strangerEmail, testEnv, testerEmails, unlistedEmail } from "./env";
 
 /** e2e/services.ts puts the same people in the database. */
 export const userIds: Record<string, string> = {
-  ...Object.fromEntries([allowedEmail, strangerEmail, brokenEmail, ...testerEmails].map((email, i) =>
+  ...Object.fromEntries([adminEmail, strangerEmail, brokenEmail, ...testerEmails, unlistedEmail].map((email, i) =>
     [email, `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`])),
 };
 
@@ -18,7 +18,7 @@ export const brokenDiscussionId = "00000000-0000-4000-9000-000000000001";
 const cookieName = "authjs.session-token";
 
 /** Makes the same cookie that a Google sign-in makes. */
-export async function signInAs(context: BrowserContext, email = allowedEmail, secret = testEnv.AUTH_SECRET) {
+export async function signInAs(context: BrowserContext, email = adminEmail, secret = testEnv.AUTH_SECRET) {
   const value = await encode({
     salt: cookieName,
     secret,

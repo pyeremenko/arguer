@@ -5,13 +5,8 @@ import { ExampleDebate } from "./example-debate";
 
 /** For a person who does not know Arguer yet. */
 export async function Visitor() {
-  const [t, signIn] = await Promise.all([getTranslations("landing"), getTranslations("signIn")]);
-  const enter = (
-    <div className="grid justify-items-start gap-2">
-      <GoogleButton className="h-11 px-5 text-base" />
-      <p className="text-sm">{signIn("invitation")}</p>
-    </div>
-  );
+  const t = await getTranslations("landing");
+  const enter = <div><GoogleButton className="h-11 px-5 text-base" /></div>;
   return (
     <>
       <Band look="dawn" className="gap-6 py-16 sm:py-28">

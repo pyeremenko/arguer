@@ -10,6 +10,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { createTranslator } from "use-intl/core";
 import en from "../../../messages/en.json";
 import * as schema from "../../db/schema";
+import { ADMIN_EMAIL } from "../access";
 import { ModelError, type CallModel, type ModelRequest } from "../openrouter/types";
 import { maxClaims, readClaimAnswer, readClaims } from "./claims";
 import { runClaims, runOutcome, runStep, runSuggestion } from "./engine";
@@ -25,7 +26,7 @@ import type { StepEvent } from "./view";
 const client = new PGlite();
 const db = drizzle(client, { schema });
 const allowed = process.env.ALLOWED_EMAILS;
-const owner = { id: "", email: "owner@example.com" };
+const owner = { id: "", email: ADMIN_EMAIL };
 const friend = { id: "", email: "friend@example.com" };
 
 const persona = (name: string) => ({ name, role: "Doctor", pointOfView: "Yes", model: "openai/gpt-6.2-sol", webSearch: false });

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { create, names, unique } from "./debate";
-import { allowedEmail } from "./env";
+import { adminEmail } from "./env";
 import { newTester, signInAs } from "./session";
 
 const status = (page: Page) => page.getByRole("status").first();
@@ -161,7 +161,7 @@ test("the owner sets a limit for a month, and it stops new calls", async ({ page
   await signInAs(context, tester);
   await create(page, unique("Limit"));
   const owner = await browser.newContext();
-  await signInAs(owner, allowedEmail);
+  await signInAs(owner, adminEmail);
   const costs = await owner.newPage();
   await costs.goto("/usage");
   const field = costs.getByRole("textbox", { name: `Limit for a month in dollars: ${tester}`, exact: true });

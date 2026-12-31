@@ -142,7 +142,7 @@ export const shares = pgTable("shares", {
   createdAt: createdAt(),
 });
 
-/** Limits that the owner has set. A user without a row has the default limit. */
+/** Limits that the admin has set. A user without a row has the default limit. */
 export const userLimits = pgTable(
   "user_limits",
   {

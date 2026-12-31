@@ -1,5 +1,6 @@
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { auth } from "@/auth";
+import { isAllowedEmail } from "@/lib/access";
 
 /** Everybody can open the start page, the sign-in and a shared debate (its page checks the secret in the link). */
 const isOpen = (pathname: string) =>
@@ -8,11 +9,15 @@ const isOpen = (pathname: string) =>
 /** Closes every other page and API by default. Pages and APIs check the user again near the data. */
 const guard = auth((request) => {
   const { pathname } = request.nextUrl;
-  if (request.auth?.user?.id || isOpen(pathname)) return NextResponse.next();
+  const person = request.auth?.user;
+  const isSignedIn = !!person?.id;
+  if (isOpen(pathname) || (isSignedIn && isAllowedEmail(person.email))) return NextResponse.next();
   if (pathname.startsWith("/api/")) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    return isSignedIn
+      ? NextResponse.json({ error: "forbidden" }, { status: 403 })
+      : NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  return NextResponse.redirect(new URL("/sign-in", request.nextUrl));
+  return NextResponse.redirect(new URL(isSignedIn ? "/" : "/sign-in", request.nextUrl));
 }) as unknown as (request: NextRequest, event: NextFetchEvent) => Promise<Response>;
 
 export default async function proxy(request: NextRequest, event: NextFetchEvent) {
