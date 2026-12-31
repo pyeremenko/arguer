@@ -11,7 +11,7 @@ Every Google account with a verified email SHALL be able to sign in. Only the em
 
 #### Scenario: Account not on the list
 - **WHEN** a person signs in with an email that is not on the list
-- **THEN** the start page says in large letters that Arguer is by invitation, names the account, and offers another account
+- **THEN** the start page says in large letters that Arguer is by invitation, says that the person is on the waitlist of the beta, names the account, and offers another account
 
 #### Scenario: Email not verified
 - **WHEN** Google has not verified the email

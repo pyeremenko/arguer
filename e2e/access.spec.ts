@@ -27,7 +27,7 @@ test("a person who is not on the list signs in, but gets no access", async ({ pa
   await page.goto("/sign-in");
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Arguer is by invitation now. Your Google account must be on the list.");
-  await expect(page.getByText(`You are signed in as ${unlistedEmail}`)).toBeVisible();
+  await expect(page.getByText(`You are on the waitlist now, and we will write to ${unlistedEmail}`)).toBeVisible();
   await expect(page.getByRole("button", { name: "Use another account" })).toBeVisible();
   await expect(page.getByRole("link", { name: "New discussion" })).toHaveCount(0);
   for (const path of ["/discussions/new", "/personas", "/usage", "/stream-test", "/no-such-page"]) {

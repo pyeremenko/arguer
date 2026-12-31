@@ -12,7 +12,7 @@
   "signIn": {
     "title": "Sign in to Arguer",
     "google": "Continue with Google",
-    "noAccess": "You are signed in as {email}, but this account is not on the list yet. Ask the person who told you about Arguer to add it.",
+    "noAccess": "Thank you for your interest! Arguer is in beta, and we let people in step by step. You are on the waitlist now, and we will write to {email} as soon as there is a place for you.",
     "failed": "Sign-in did not work. Please try again.",
     "invitation": "Arguer is by invitation now. Your Google account must be on the list.",
     "another": "Use another account",
