@@ -6,7 +6,7 @@ What the user can choose before a debate, and which values are allowed.
 ## Requirements
 
 ### Requirement: Inputs
-The form SHALL ask for a topic, a language, two personas (name, role, point of view, model, web search), the word limit, the number of replicas before a pause and the cost limit. It SHALL start with 150 words, 6 replicas and $0.33.
+The form SHALL ask for a topic, a language, two personas (name, role, point of view, model, web search), the word limit, the number of replicas before a pause and the cost limit. It SHALL start with 33 words, 6 replicas and $0.33.
 
 #### Scenario: Valid form
 - **WHEN** the user sends a valid form

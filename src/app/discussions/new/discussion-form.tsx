@@ -226,7 +226,7 @@ export function DiscussionForm({ initial, discussionId, saved: initialSaved }: P
 
       <div className="grid gap-4 sm:grid-cols-3">
         {field("maxWords", t("maxWords"), (p) => (
-          <Input {...p} type="number" inputMode="numeric" step={10} {...limits.maxWords} defaultValue={initial?.maxWords ?? defaults.maxWords} />
+          <Input {...p} type="number" inputMode="numeric" {...limits.maxWords} defaultValue={initial?.maxWords ?? defaults.maxWords} />
         ), limits.maxWords)}
         {field("pauseAfter", t("pauseAfter"), (p) => (
           <Input {...p} type="number" inputMode="numeric" {...limits.pauseAfter} defaultValue={initial?.pauseAfter ?? defaults.pauseAfter} />

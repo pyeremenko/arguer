@@ -10,4 +10,4 @@
 
 - [x] 2.1 Test the turn, the pause, both answers and a failed replica
 - [x] 2.2 Browser test
-- [ ] 2.3 (owner) Ask a question in a real debate: the next two replicas both answer it
+- [x] 2.3 (owner) Ask a question in a real debate: the next two replicas both answer it

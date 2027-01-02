@@ -276,7 +276,7 @@ test("a new version: filled form, clean debate, switch and changes", async ({ pa
   await expect(replicas(page)).toHaveCount(0);
   await expect(page.getByText("Changes since the version before: 2")).toBeVisible();
   await expect(page.getByText("Second persona, Point of view: No Maybe")).toBeVisible();
-  await expect(page.getByText("Words per replica, at most: 150 90")).toBeVisible();
+  await expect(page.getByText("Words per replica, at most: 33 90")).toBeVisible();
   await expect(page.getByText("All versions: $0.04")).toBeVisible();
 
   const versions = page.getByRole("navigation", { name: "Versions" });

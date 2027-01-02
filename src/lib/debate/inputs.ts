@@ -61,7 +61,7 @@ export function fieldErrors(error: z.ZodError): FieldErrors {
 }
 
 export const defaults = {
-  maxWords: 150, pauseAfter: 6, costLimitUsd: 0.33, models: defaultPersonaModels,
+  maxWords: 33, pauseAfter: 6, costLimitUsd: 0.33, models: defaultPersonaModels,
 };
 
 export type InputField =

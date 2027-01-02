@@ -20,7 +20,7 @@ Each persona SHALL see its own replicas as its own words and the other ones as t
 - **THEN** replica 1 is its own message and replica 2 is a message of the opponent
 
 ### Requirement: Language and length
-Each persona SHALL be told the debate language and the word limit.
+Each persona SHALL be told the debate language and the word limit. With a limit below 60 words it SHALL be told to make only one point.
 
 #### Scenario: Russian debate
 - **WHEN** the debate language is Russian

@@ -54,3 +54,14 @@ If a model fails, the debate SHALL pause with the reason, and "Try again" SHALL 
 #### Scenario: Model busy
 - **WHEN** the model is busy during replica 3
 - **THEN** the debate pauses, and after "Try again" replica 3 is made again by the same persona
+
+### Requirement: One running debate for each user
+A user SHALL have at most one debate with a working model.
+
+#### Scenario: Second debate
+- **WHEN** a debate runs and the user starts another one
+- **THEN** the second one pauses with this reason and spends nothing
+
+#### Scenario: Another user
+- **WHEN** another user starts a debate at the same time
+- **THEN** it runs

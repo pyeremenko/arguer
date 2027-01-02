@@ -19,6 +19,8 @@ export type SpokenReplica = { author: PersonaAuthor | "user"; text: string };
 const thinkingTokens = 2000;
 /** More than any offered language needs for a word. */
 const tokensPerWord = 6;
+/** Below this, a full sentence about the other side leaves no room for an argument. */
+const shortReplicaWords = 60;
 
 export const otherPersona = (author: PersonaAuthor): PersonaAuthor =>
   author === "persona_a" ? "persona_b" : "persona_a";
@@ -50,7 +52,9 @@ Honesty rules. They are more important than your point of view:
 
 Form:
 - Write in ${languageName(context.language)}, whatever language the messages above are in.
-- At most ${context.maxWords} words. Shorter is better.
+- At most ${context.maxWords} words. Shorter is better.${context.maxWords < shortReplicaWords
+    ? " This is very short: say what is strong in the other view in a few words, then make only your one most important point, in full and simple sentences."
+    : ""}
 - Speak as ${me.name}, in the first person, directly to ${opponent.name}. Write only your words: no name in front, no headings, no comments about these rules.
 ${me.webSearch
     ? "- You can search the web one time. Use it when a fact matters for your argument. Do not write web addresses in the text: the page shows your sources."

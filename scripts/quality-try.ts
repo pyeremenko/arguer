@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { defaults } from "../src/lib/debate/inputs";
 import type { OutcomePoint } from "../src/lib/debate/moderator";
 import { modelName } from "../src/lib/openrouter/models";
 import { qualityTopics } from "./quality-topics";
@@ -8,7 +9,7 @@ import { countWords, runSamples, type SampleResult } from "./run-samples";
 // Each debate has a hard limit, so the whole run cannot cost more than 8 x $0.33.
 // "npm run quality:try -- 1 7 8" runs only these topics.
 
-const maxWords = 150;
+const { maxWords } = defaults;
 const chosen = [...new Set(process.argv.slice(2).map(Number))];
 const topics = qualityTopics
   .map((topic, i) => ({ ...topic, number: i + 1 }))

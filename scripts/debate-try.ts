@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
+import { defaults } from "../src/lib/debate/inputs";
 import { modelName } from "../src/lib/openrouter/models";
 import { countWords, runSamples, type Sample, type SampleResult } from "./run-samples";
 
@@ -6,7 +7,7 @@ import { countWords, runSamples, type Sample, type SampleResult } from "./run-sa
 // Each debate has a hard limit, so the whole run cannot cost more than 6 x $0.20.
 
 const costLimitUsd = 0.2;
-const maxWords = 150;
+const { maxWords } = defaults;
 const replicasPerDebate = 6;
 const reportFile = "docs/debate-samples.md";
 const [sonnet, sol, gemini, qwen] = [

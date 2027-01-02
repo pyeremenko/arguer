@@ -17,6 +17,13 @@ test("instructions hold the honesty rules, the language and the length", () => {
   }
 });
 
+test("a short limit asks for one point, and keeps the honesty rules", () => {
+  const short = replicaRequest({ ...context, maxWords: 33 }, "persona_a", []).instructions;
+  assert.match(short, /At most 33 words.*only your one most important point/);
+  assert.ok(short.includes("Name the argument that changed your mind"));
+  assert.ok(!replicaRequest(context, "persona_a", []).instructions.includes("only your one most important point"));
+});
+
 test("only a persona with web search is told to search", () => {
   const a = replicaRequest(context, "persona_a", []);
   const b = replicaRequest(context, "persona_b", []);
