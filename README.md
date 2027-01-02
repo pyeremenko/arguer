@@ -58,7 +58,8 @@ Push to `main` first. GitHub runs all checks (`.github/workflows/check.yml`). Wh
 - The admin is `ADMIN_EMAIL` in `src/lib/access.ts`. The admin always has access and is the only person who sees "Users and costs" (`/usage`): everybody who ever signed in, with or without access, and their costs, without topics or texts.
 - Everybody can open the start page and a shared debate. All other pages need a sign-in.
 - A user can share one version with a read-only link (`/shared/<secret>`). It shows no costs, no email and no replaced text. Turning it off, deleting the debate or removing the user stops it.
-- Each user has a limit for a month (UTC): $20, or what the admin sets on "Users and costs". The admin has no limit until they set one.
+- People see points, not dollars: 100 points are $1 (`src/lib/points.ts`). The code and the database count in dollars.
+- Each user, also the admin, starts with 999 points. Every model call takes its cost from this balance, and a call that does not fit is not made. Costs before `balanceStart` in `src/lib/debate/balance.ts` do not count. The admin adds or takes points on "Users and costs".
 - Each user can have one running debate at a time.
 - Server errors are JSON lines in the log, with `severity` ERROR and `app` "arguer". This query finds them in the Logs Explorer of Google Cloud, where you can also create an email alert from it:
 

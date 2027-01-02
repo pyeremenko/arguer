@@ -85,7 +85,7 @@ async function startDebate(page: Page, context: BrowserContext, m: typeof en) {
   await signInAs(context, newTester());
   await page.goto("/discussions/new?example=1");
   await page.getByLabel(m.form.pauseAfter).fill("2");
-  await page.getByLabel(m.form.costLimit).fill("1");
+  await page.getByLabel(m.form.costLimit).fill("100");
   await page.getByLabel(m.form.topic).fill(unique(`${m.example.topic} AGREE SOURCES`));
   await button(page, m.form.create).click();
   await button(page, m.debate.start).click();

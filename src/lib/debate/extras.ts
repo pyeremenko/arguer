@@ -1,11 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, count, eq, sql } from "drizzle-orm";
-import { discussions, savedPersonas, shares, userLimits, users, versions, type Persona } from "../../db/schema";
+import { discussions, savedPersonas, shares, users, versions, type Persona } from "../../db/schema";
 import type { Db } from "../../db/types";
-import { isAllowedEmail, isAdminEmail } from "../access";
+import { isAllowedEmail } from "../access";
 import { isUuid, readView } from "./store";
 
-// Saved personas, share links and monthly limits (Phase 4). Their tables come with migration 0002.
+// Saved personas and share links (Phase 4). Their tables come with migration 0002.
 
 let migrated = false;
 /** A deploy can come before the migration. Until then the site works without these features. */
@@ -80,33 +80,4 @@ export async function getSharedView(db: Db, token: string) {
   // The links of a removed user stop together with the access.
   if (!share || !isAllowedEmail(share.email)) return null;
   return readView(db, eq(versions.id, share.versionId));
-}
-
-/** For every user except the admin, until the admin sets another limit. */
-export const defaultMonthlyUsd = 20;
-export const maxMonthlyUsd = 1000;
-
-const limitFor = (email: string, set: number | undefined) => set ?? (isAdminEmail(email) ? null : defaultMonthlyUsd);
-
-/** null: no limit. */
-export async function getMonthlyLimit(db: Db, user: { id: string; email: string }) {
-  if (!(await hasExtras(db))) return null;
-  const [row] = await db.select({ usd: userLimits.monthlyUsd }).from(userLimits).where(eq(userLimits.userId, user.id));
-  return limitFor(user.email, row?.usd);
-}
-
-export async function listMonthlyLimits(db: Db, people: { id: string; email: string }[]) {
-  const rows = (await hasExtras(db)) ? await db.select().from(userLimits) : [];
-  const set = new Map(rows.map((row) => [row.userId, row.monthlyUsd]));
-  return new Map(people.map(({ id, email }) => [id, limitFor(email, set.get(id))]));
-}
-
-/** null brings the default back. The caller must be the admin. */
-export async function setMonthlyLimit(db: Db, userId: string, usd: number | null) {
-  if (!isUuid(userId)) return;
-  if (usd === null) await db.delete(userLimits).where(eq(userLimits.userId, userId));
-  else if (usd >= 0 && usd <= maxMonthlyUsd) {
-    await db.insert(userLimits).values({ userId, monthlyUsd: usd })
-      .onConflictDoUpdate({ target: userLimits.userId, set: { monthlyUsd: usd } });
-  }
 }

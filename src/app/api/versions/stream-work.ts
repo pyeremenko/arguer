@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { getDb } from "@/db";
 import type { runStep } from "@/lib/debate/engine";
-import { getMonthlyLimit } from "@/lib/debate/extras";
+import { getCreditUsd } from "@/lib/debate/balance";
 import { getVersionView } from "@/lib/debate/store";
 import type { StepEvent } from "@/lib/debate/view";
 import { errorText, log } from "@/lib/log";
@@ -18,7 +18,7 @@ export async function streamWork(request: Request, params: Promise<{ id: string 
     return Response.json({ error: "not_found" }, { status: 404 });
   }
 
-  const monthlyLimitUsd = await getMonthlyLimit(db, user);
+  const creditUsd = await getCreditUsd(db, user.id);
   const encoder = new TextEncoder();
   let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
   const send = (text: string) => controller?.enqueue(encoder.encode(text));
@@ -31,7 +31,7 @@ export async function streamWork(request: Request, params: Promise<{ id: string 
   });
   // Models can think for a minute. The comments keep the connection open.
   const keepAlive = setInterval(() => send(": wait\n\n"), 10_000);
-  const work = run({ db, callModel, userId: user.id, monthlyLimitUsd, versionId, emit })
+  const work = run({ db, callModel, userId: user.id, creditUsd, versionId, emit })
     .then((result) => { if (result === "busy") emit({ type: "busy" }); })
     // The page sees a stream without a last state and asks for it.
     .catch((error: Error) => log("ERROR", `Work failed: ${errorText(error)}`))

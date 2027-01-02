@@ -46,7 +46,7 @@ export async function runSamples(samples: Sample[], options: Options): Promise<S
     const id = await createDiscussion(db, userId, { ...sample, maxWords, pauseAfter: replicas, costLimitUsd });
     const read = async () => (await getDiscussionView(db, userId, id))!;
     let view = await read();
-    const work = { db, callModel, userId, monthlyLimitUsd: null, versionId: view.versionId, emit: () => {} };
+    const work = { db, callModel, userId, creditUsd: null, versionId: view.versionId, emit: () => {} };
     const proposals: string[] = [];
     let retries = options.retry ? 1 : 0;
     await continueDebate(db, userId, view.versionId);

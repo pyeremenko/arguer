@@ -142,7 +142,7 @@ export const shares = pgTable("shares", {
   createdAt: createdAt(),
 });
 
-/** Limits that the admin has set. A user without a row has the default limit. */
+/** Not used any more: the balance in points replaced the limits for a month. The table stays, so no data is lost. */
 export const userLimits = pgTable(
   "user_limits",
   {
@@ -150,6 +150,18 @@ export const userLimits = pgTable(
     monthlyUsd: usd("monthly_usd").notNull(),
   },
   (t) => [check("user_limits_not_negative", sql`${t.monthlyUsd} >= 0`)],
+);
+
+/** Points that the admin added to a user or took away, in dollars. The start credit has no row. */
+export const pointGrants = pgTable(
+  "point_grants",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    usd: usd("usd").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("point_grants_user_idx").on(t.userId)],
 );
 
 /** Every paid call. Rows outlive the discussion, so the spending total stays right. */

@@ -15,8 +15,8 @@ test("a full debate: start, pause, continue, stop", async ({ page }) => {
   await expect(names(page)).toHaveText(["1Bob", "2Ada"]);
   await expect(page.getByText("What matters most?")).toBeVisible();
   await expect(replicas(page).first().locator("strong")).toHaveText("strong");
-  await expect(replicas(page).first()).toContainText("GPT-6.2 Sol · $0.01");
-  await expect(page.getByText("$0.04 of $1.00")).toBeVisible();
+  await expect(replicas(page).first()).toContainText("GPT-6.2 Sol · 1 point");
+  await expect(page.getByText("4 of 100 points")).toBeVisible();
 
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(names(page)).toHaveText(["1Bob", "2Ada", "3Bob", "4Ada"]);
@@ -87,12 +87,12 @@ for (const [word, message] of [
 }
 
 test("the cost limit pauses, and a higher limit continues", async ({ page }) => {
-  await create(page, unique("Money"), { costLimit: "0.05", pauseAfter: "4" });
+  await create(page, unique("Money"), { costLimit: "5", pauseAfter: "4" });
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.getByRole("status")).toContainText("cost limit");
-  await page.getByLabel("New limit").fill("0.04");
+  await page.getByLabel("New limit").fill("4");
   await expect(page.getByRole("button", { name: "Raise and continue" })).toBeDisabled();
-  await page.getByLabel("New limit").fill("1");
+  await page.getByLabel("New limit").fill("100");
   await page.getByRole("button", { name: "Raise and continue" }).click();
   await expect(page.getByRole("status")).toHaveText("Pause. Do you want to continue?");
   await expect(replicas(page)).toHaveCount(4);
@@ -130,7 +130,7 @@ test("list, rename, delete", async ({ page }) => {
   await page.goto("/");
   const item = page.getByRole("listitem").filter({ hasText: topic });
   await expect(item).toContainText("Not started");
-  await expect(item).toContainText("$0.00");
+  await expect(item).toContainText("0 points");
   await item.getByRole("button", { name: "Rename" }).click();
   await page.getByLabel("New title").fill(renamed);
   await page.getByRole("button", { name: "Save" }).click();
@@ -232,12 +232,12 @@ test("the moderator proposes an end, and the user decides", async ({ page }) => 
 });
 
 test("an outcome estimate: limit, content, cost, out of date", async ({ page }) => {
-  await create(page, unique("SLOW outcome"), { costLimit: "0.1" });
+  await create(page, unique("SLOW outcome"), { costLimit: "10" });
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.getByRole("status")).toHaveText("Pause. Do you want to continue?", { timeout: 15_000 });
   await page.getByRole("button", { name: "Estimate outcome" }).click();
   await expect(page.getByRole("status")).toHaveText("The estimate could go over the cost limit.");
-  await page.getByLabel("New limit").fill("1");
+  await page.getByLabel("New limit").fill("100");
   await page.getByRole("button", { name: "Raise and estimate" }).click();
   await expect(page.getByRole("status")).toHaveText("The outcome is being estimated. This can take a minute.");
 
@@ -249,7 +249,7 @@ test("an outcome estimate: limit, content, cost, out of date", async ({ page }) 
     await expect(outcome).toContainText(text);
   }
   await expect(page.getByRole("status")).toHaveText("Pause. Do you want to continue?");
-  await expect(page.getByText("$0.05 of $1.00")).toBeVisible();
+  await expect(page.getByText("5 of 100 points")).toBeVisible();
   await expect(outcome).not.toContainText("out of date");
 
   await page.getByRole("button", { name: "Edit replica 2" }).click();
@@ -277,7 +277,7 @@ test("a new version: filled form, clean debate, switch and changes", async ({ pa
   await expect(page.getByText("Changes since the version before: 2")).toBeVisible();
   await expect(page.getByText("Second persona, Point of view: No Maybe")).toBeVisible();
   await expect(page.getByText("Words per replica, at most: 33 90")).toBeVisible();
-  await expect(page.getByText("All versions: $0.04")).toBeVisible();
+  await expect(page.getByText("All versions: 4 points")).toBeVisible();
 
   const versions = page.getByRole("navigation", { name: "Versions" });
   await versions.getByRole("link", { name: "1" }).click();

@@ -35,7 +35,7 @@ test("the start page has three looks", async ({ page, context }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your discussions");
   await expect(page.getByText("Tip:")).toBeVisible();
-  await expect(page.getByText("This month: $0.00 of $20.00")).toBeVisible();
+  await expect(page.getByText("Balance: 999 points")).toBeVisible();
   await page.getByRole("button", { name: /^Delete/ }).click();
   await page.getByRole("button", { name: "Yes, delete" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your first debate in three steps");
@@ -107,7 +107,8 @@ test("claims, a shared link without private data, export and print", async ({ pa
   await expect(open.getByText("Better words")).toBeVisible();
   await expect(open.getByText("The listener changed this text.")).toBeVisible();
   await expect(open.getByRole("region", { name: "Claim checks" })).toBeVisible();
-  for (const secret of [tester, `${original}<`, "spentUsd", "costLimitUsd", "originalText", "$0."]) expect(html.includes(secret), secret).toBe(false);
+  for (const secret of [tester, `${original}<`, "spentUsd", "costLimitUsd", "originalText"]) expect(html.includes(secret), secret).toBe(false);
+  expect(await open.locator("body").innerText()).not.toMatch(/\d points?\b/);
   expect(html).toMatch(/<meta name="robots" content="noindex/);
 
   const download = page.waitForEvent("download");
@@ -155,26 +156,34 @@ test("two versions side by side", async ({ page, context }) => {
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });
 
-test("the owner sets a limit for a month, and it stops new calls", async ({ page, context, browser }) => {
+test("the balance stops new calls, and the admin adds and takes points", async ({ page, context, browser }) => {
   test.slow();
   const tester = newTester();
   await signInAs(context, tester);
-  await create(page, unique("Limit"));
+  await create(page, unique("Balance"));
   const owner = await browser.newContext();
   await signInAs(owner, adminEmail);
   const costs = await owner.newPage();
   await costs.goto("/usage");
-  const field = costs.getByRole("textbox", { name: `Limit for a month in dollars: ${tester}`, exact: true });
-  await expect(field).toHaveValue("20");
-  await field.fill("0,001");
+  const person = costs.getByRole("row").filter({ hasText: tester });
+  const field = costs.getByRole("textbox", { name: `Add points: ${tester}`, exact: true });
+  await expect(person).toContainText("Balance: 999 points");
+  await field.fill("-998,5");
   await field.press("Enter");
   // The test page has 800 users, so the new page needs some seconds.
-  await expect(field).toHaveValue("0.001", { timeout: 25_000 });
-  await owner.close();
+  await expect(person).toContainText("Balance: 0.5 points", { timeout: 25_000 });
 
   await page.getByRole("button", { name: "Start" }).click();
-  await expect(status(page)).toContainText(/month/i);
+  await expect(status(page)).toContainText("enough points");
   await expect(names(page)).toHaveCount(0);
+
+  await field.fill("200");
+  await field.press("Enter");
+  await expect(person).toContainText("Balance: 200.5 points", { timeout: 25_000 });
+  await owner.close();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(names(page)).toHaveCount(2);
+  await expect(page.getByText("4 of 100 points")).toBeVisible();
   await page.goto("/");
-  await expect(page.getByText("This month: $0.00 of $0.00")).toBeVisible();
+  await expect(page.getByText("Balance: 196.5 points")).toBeVisible();
 });

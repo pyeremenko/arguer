@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ne, sql } from "drizzle-orm";
 import { assessments, discussions, llmCalls, replicas, users, versions } from "../../db/schema";
 import type { Db } from "../../db/types";
 import { inputChanges, limits, type DebateInputs } from "./inputs";
@@ -326,14 +326,7 @@ export async function deleteDiscussion(db: Db, userId: string, id: string) {
 }
 
 /** The calendar month in UTC. */
-export const monthStart = sql`date_trunc('month', now() at time zone 'utc') at time zone 'utc'`;
-
-export async function monthSpentUsd(db: Db, userId: string) {
-  const [{ usd }] = await db
-    .select({ usd: sql`coalesce(sum(${llmCalls.costUsd}), 0)`.mapWith(Number) })
-    .from(llmCalls).where(and(eq(llmCalls.userId, userId), gte(llmCalls.createdAt, monthStart)));
-  return usd;
-}
+const monthStart = sql`date_trunc('month', now() at time zone 'utc') at time zone 'utc'`;
 
 /** What every user costs. Deleted discussions still count. */
 export async function listUsage(db: Db) {

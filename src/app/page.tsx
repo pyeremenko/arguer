@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 import { DiscussionItem } from "@/components/discussion-item";
 import { Band } from "@/components/start/band";
 import { Lesson } from "@/components/start/lesson";
@@ -8,9 +8,10 @@ import { Visitor } from "@/components/start/visitor";
 import { buttonVariants } from "@/components/ui/button";
 import { getDb } from "@/db";
 import { isAdminEmail } from "@/lib/access";
-import { getMonthlyLimit, hasExtras } from "@/lib/debate/extras";
-import { listDiscussions, monthSpentUsd } from "@/lib/debate/store";
-import { usd } from "@/lib/format";
+import { getBalanceUsd } from "@/lib/debate/balance";
+import { hasExtras } from "@/lib/debate/extras";
+import { listDiscussions } from "@/lib/debate/store";
+import { toPoints } from "@/lib/points";
 import { getPerson, getUser, type CurrentUser } from "@/lib/session";
 
 /** One address, four looks: a visitor, a person without access, a user without debates, and a user with debates. */
@@ -51,8 +52,8 @@ async function Discussions({ discussions }: { discussions: Awaited<ReturnType<ty
 
 async function Footer({ user }: { user: CurrentUser }) {
   const db = getDb();
-  const [t, format, extras, limit] = await Promise.all([
-    getTranslations("home"), getFormatter(), hasExtras(db), getMonthlyLimit(db, user),
+  const [t, points, extras, balance] = await Promise.all([
+    getTranslations("home"), getTranslations("points"), hasExtras(db), getBalanceUsd(db, user.id),
   ]);
   const link = "text-muted-foreground underline underline-offset-4";
   return (
@@ -60,11 +61,9 @@ async function Footer({ user }: { user: CurrentUser }) {
       {extras && <Link href="/personas" className={link}>{t("personas")}</Link>}
       {isAdminEmail(user.email) && <Link href="/usage" className={link}>{t("usage")}</Link>}
       <Link href="/stream-test" className={link}>{t("streamTest")}</Link>
-      {limit !== null && (
-        <span className="text-muted-foreground tabular-nums">
-          {t("month", { spent: format.number(await monthSpentUsd(db, user.id), usd), limit: format.number(limit, usd) })}
-        </span>
-      )}
+      <span className="text-muted-foreground tabular-nums">
+        {t("balance", { points: points("amount", { number: toPoints(balance) }) })}
+      </span>
     </p>
   );
 }

@@ -10,7 +10,8 @@ Development plan: https://claude.ai/artifact/5pzi7noZLev4syoVKbxL44. Read the ta
 - Never write an allowed email, a key or a database address in the repository. The only exception is `ADMIN_EMAIL` in `src/lib/access.ts`; use the constant everywhere else.
 - Everybody can sign in with Google (`getPerson()`), but only allowed emails have access (`getUser()`, `requireUser()`). Use `getPerson()` only for the start page, the sign-in and the header.
 - Every page calls `requireUser()` and every API calls `getUser()`. Only `/`, `/sign-in` and `/shared/<secret>` are open. A shared page must not send costs, emails or original texts to the browser. `src/proxy.ts` is only the first layer.
-- All model calls go through `src/lib/debate/engine.ts`. It reserves the highest possible cost in `llm_calls` before a call. It also checks the limit of the version and the monthly limit of the user.
+- All model calls go through `src/lib/debate/engine.ts`. It reserves the highest possible cost in `llm_calls` before a call. It also checks the limit of the version and the balance of the user.
+- People see points (100 points = $1), the code and the database count in dollars. Convert only with `src/lib/points.ts`, in the interface.
 - New paid APIs use `paidUser()` from `src/lib/paid-request.ts`.
 - Every change of a debate (replica, check, estimate, comment, edit) locks the version with `lockVersion` and is refused while a model works on it.
 - One user can have one running debate at a time. Scripts and browser tests use a new user for each debate (`newTester()` in `e2e/session.ts`).

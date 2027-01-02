@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { limits } from "@/lib/debate/inputs";
 import type { DebateView, StatusReason, StepEvent } from "@/lib/debate/view";
-import { usd } from "@/lib/format";
+import { toPoints, toUsd } from "@/lib/points";
 import { modelName } from "@/lib/openrouter/models";
 import { readEvents } from "@/lib/sse";
 import { addComment, controlDebate, editReplica, type Control } from "../actions";
@@ -169,7 +169,6 @@ export function Debate({ initial, extras }: Props) {
     return next !== null;
   }
 
-  const money = (value: number) => format.number(value, usd);
   const reading = active !== null && active !== "debate";
   const stopping = active === "debate" && view.status !== "running";
   const canChange = !active && view.status !== "ready";
@@ -291,7 +290,7 @@ export function Debate({ initial, extras }: Props) {
             </>
           )}
           <span className="ml-auto text-sm text-muted-foreground tabular-nums">
-            {t("cost", { spent: money(view.spentUsd), limit: money(view.costLimitUsd) })}
+            {t("cost", { spent: format.number(toPoints(view.spentUsd)), limit: toPoints(view.costLimitUsd) })}
           </span>
         </div>
       </section>
@@ -302,8 +301,8 @@ export function Debate({ initial, extras }: Props) {
 function RaiseLimit({ view, label, onRaise }: { view: DebateView; label: string; onRaise: (limit: number) => void }) {
   const t = useTranslations("debate");
   const { max } = limits.costLimitUsd;
-  const [value, setValue] = useState(() => Math.min(max, view.costLimitUsd * 2).toFixed(2));
-  const limit = Number(value.replace(",", "."));
+  const [value, setValue] = useState(() => String(toPoints(Math.min(max, view.costLimitUsd * 2))));
+  const limit = toUsd(Number(value.replace(",", ".")));
   if (view.costLimitUsd >= max) return <p className="text-sm">{t("highestLimit")}</p>;
   return (
     <form
@@ -311,7 +310,7 @@ function RaiseLimit({ view, label, onRaise }: { view: DebateView; label: string;
       onSubmit={(event) => { event.preventDefault(); onRaise(limit); }}
     >
       <div className="grid gap-1.5">
-        <Label htmlFor="new-limit">{t("newLimit", { max })}</Label>
+        <Label htmlFor="new-limit">{t("newLimit", { max: toPoints(max) })}</Label>
         <Input id="new-limit" inputMode="decimal" className="w-28" value={value} onChange={(e) => setValue(e.target.value)} />
       </div>
       <Button type="submit" size="lg" disabled={!(limit > view.costLimitUsd && limit <= max)}>{label}</Button>

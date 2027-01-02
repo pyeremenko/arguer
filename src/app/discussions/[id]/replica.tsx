@@ -1,14 +1,14 @@
 "use client";
 
 import { cn } from "cn";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { ModelText } from "@/components/model-text";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { limits } from "@/lib/debate/inputs";
 import type { ReplicaView } from "@/lib/debate/view";
-import { usd } from "@/lib/format";
+import { toPoints } from "@/lib/points";
 import { useReturnFocus } from "@/lib/use-return-focus";
 import { modelName } from "@/lib/openrouter/models";
 import { bubble } from "./bubble";
@@ -27,10 +27,10 @@ type Props = {
 
 export function Replica({ replica, name, text, laterCount, onEdit }: Props) {
   const t = useTranslations("debate");
-  const format = useFormatter();
+  const points = useTranslations("points");
   const [editing, setEditing] = useState(false);
   const editButton = useReturnFocus<HTMLButtonElement>(editing);
-  const cost = format.number(replica.costUsd, usd);
+  const cost = points("amount", { number: toPoints(replica.costUsd) });
   return (
     <li
       id={`replica-${replica.number}`}

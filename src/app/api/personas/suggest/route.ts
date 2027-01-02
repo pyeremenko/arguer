@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { getDb } from "@/db";
 import { runSuggestion } from "@/lib/debate/engine";
-import { getMonthlyLimit, hasExtras } from "@/lib/debate/extras";
+import { getCreditUsd } from "@/lib/debate/balance";
+import { hasExtras } from "@/lib/debate/extras";
 import { debateInputs } from "@/lib/debate/inputs";
 import { callModel } from "@/lib/openrouter";
 import { paidUser } from "@/lib/paid-request";
@@ -17,6 +18,6 @@ export async function POST(request: Request) {
   const db = getDb();
   if (!(await hasExtras(db))) return Response.json({ error: "not_found" }, { status: 404 });
   const { topic, language } = checked.data;
-  const monthlyLimitUsd = await getMonthlyLimit(db, user);
-  return Response.json(await runSuggestion({ db, callModel, userId: user.id, monthlyLimitUsd }, topic, language));
+  const creditUsd = await getCreditUsd(db, user.id);
+  return Response.json(await runSuggestion({ db, callModel, userId: user.id, creditUsd }, topic, language));
 }

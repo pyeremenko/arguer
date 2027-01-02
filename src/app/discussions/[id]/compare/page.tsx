@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cn } from "cn";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getFormatter, getLocale, getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Fragment, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -12,7 +12,7 @@ import { inputChanges } from "@/lib/debate/inputs";
 import type { OutcomePoint } from "@/lib/debate/moderator";
 import { getDiscussionView } from "@/lib/debate/store";
 import type { DebateView } from "@/lib/debate/view";
-import { usd } from "@/lib/format";
+import { toPoints } from "@/lib/points";
 import { modelName } from "@/lib/openrouter/models";
 import { requireUser } from "@/lib/session";
 import { readVersionNumber } from "../version-number";
@@ -29,13 +29,13 @@ export default async function ComparePage({ params, searchParams }: PageProps<"/
     getDiscussionView(getDb(), user.id, id, readVersionNumber(value) ?? fallback);
   const [left, right] = await Promise.all([load(a, 1), load(b, 2)]);
   if (!left || !right) notFound();
-  const [t, form, debate, outcome, home, format, locale] = await Promise.all([
+  const [t, form, debate, outcome, home, amount, locale] = await Promise.all([
     getTranslations("compare"), getTranslations("form"), getTranslations("debate"), getTranslations("outcome"),
-    getTranslations("home"), getFormatter(), getLocale(),
+    getTranslations("home"), getTranslations("points"), getLocale(),
   ]);
   const languageNames = new Intl.DisplayNames(locale, { type: "language" });
   const changed = new Set(inputChanges(left, right).map((change) => `${change.persona}.${change.field}`));
-  const money = (value: number) => format.number(value, usd);
+  const money = (value: number) => amount("amount", { number: toPoints(value) });
   const points = (list?: OutcomePoint[]) =>
     list?.length ? <ul className="list-disc pl-4">{list.map((p, i) => <li key={i}>{p.text}</li>)}</ul> : outcome("none");
   const winner = (view: DebateView) => {

@@ -41,7 +41,7 @@
     "renameItem": "Rename: {title}",
     "deleteItem": "Delete: {title}",
     "personas": "Saved personas",
-    "month": "This month: {spent} of {limit}",
+    "balance": "Balance: {points}",
     "tips": {
       "title": "Tip",
       "comment": "Pause a debate and ask your own question. Both personas must answer it.",
@@ -79,7 +79,7 @@
     "webSearchHint": "Finds sources, but makes each replica more expensive.",
     "maxWords": "Words per replica, at most",
     "pauseAfter": "Pause after replicas",
-    "costLimit": "Cost limit, $",
+    "costLimit": "Cost limit, points",
     "create": "Create",
     "creating": "Creating...",
     "createHint": "The debate starts on the next page.",
@@ -121,9 +121,9 @@
     "continue": "Continue",
     "pause": "Pause",
     "stop": "Stop",
-    "cost": "{spent} of {limit}",
+    "cost": "{spent} of {limit, plural, one {# point} other {# points}}",
     "costAtMost": "at most {cost}",
-    "newLimit": "New limit, up to ${max}",
+    "newLimit": "New limit, up to {max} points",
     "raise": "Raise and continue",
     "highestLimit": "This is the highest possible limit.",
     "thinking": "Thinking...",
@@ -172,7 +172,7 @@
       "moderator_dead_end": "The moderator proposes to end: this is a dead end.",
       "moderator_repetition": "The moderator proposes to end: the debate repeats itself.",
       "other_running": "Another debate of yours is running now. Wait for its pause, then continue here.",
-      "user_limit": "Your spending limit for this month is reached. The owner of the site can raise it."
+      "user_limit": "You do not have enough points for the next step. The owner of the site can add more."
     },
     "retry": "Try again",
     "replicaReady": "Replica {number} is ready.",
@@ -213,17 +213,17 @@
   },
   "usage": {
     "title": "Users and costs",
-    "hint": "The cost of all model calls, also from deleted discussions. Months are in UTC.",
+    "hint": "The cost of all model calls in points, also from deleted discussions. 100 points are $1. Months are in UTC.",
     "user": "User",
     "month": "This month",
     "total": "Total",
     "debates": "Discussions: {number}",
     "all": "All users",
-    "limit": "Limit for a month, $",
-    "setLimit": "Save",
-    "limitFor": "Limit for a month in dollars: {email}",
-    "noLimit": "no limit",
-    "limitHint": "Empty: ${default} for everybody except you. Zero stops new calls.",
+    "balance": "Balance: {points}",
+    "add": "Add",
+    "addPointsFor": "Add points: {email}",
+    "addPoints": "Add points",
+    "addHint": "To take points away, add a number with a minus.",
     "access": "Has access",
     "noAccess": "No access: not on the list",
     "since": "First sign-in: {date}",
@@ -330,5 +330,8 @@
     "noOutcome": "No estimate yet",
     "back": "Back to the discussion",
     "version": "Version {number}"
+  },
+  "points": {
+    "amount": "{number, plural, one {# point} other {# points}}"
   }
 }

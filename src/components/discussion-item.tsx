@@ -7,13 +7,14 @@ import { deleteDiscussion, renameDiscussion } from "@/app/discussions/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DebateView } from "@/lib/debate/view";
-import { usd } from "@/lib/format";
+import { toPoints } from "@/lib/points";
 import { useReturnFocus } from "@/lib/use-return-focus";
 
 type Props = { id: string; title: string; createdAt: Date; status: DebateView["status"] | "interrupted"; costUsd: number };
 
 export function DiscussionItem({ id, title, createdAt, status, costUsd }: Props) {
   const t = useTranslations("home");
+  const points = useTranslations("points");
   const format = useFormatter();
   const [mode, setMode] = useState<"show" | "rename" | "delete">("show");
   const link = useReturnFocus<HTMLAnchorElement>(mode !== "show");
@@ -41,7 +42,7 @@ export function DiscussionItem({ id, title, createdAt, status, costUsd }: Props)
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
         <span>{t(`status.${status}`)}</span>
         <time dateTime={createdAt.toISOString()} suppressHydrationWarning>{format.dateTime(createdAt, { dateStyle: "medium" })}</time>
-        <span className="tabular-nums">{format.number(costUsd, usd)}</span>
+        <span className="tabular-nums">{points("amount", { number: toPoints(costUsd) })}</span>
         <span className="ml-auto flex flex-wrap items-center gap-1">
           {mode === "delete" ? (
             <>

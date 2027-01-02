@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { InputChange } from "@/lib/debate/inputs";
 import type { DebateView } from "@/lib/debate/view";
-import { usd } from "@/lib/format";
+import { toPoints } from "@/lib/points";
 import { modelName } from "@/lib/openrouter/models";
 
 const labels = {
@@ -16,7 +16,7 @@ const labels = {
 export function Versions({ view }: { view: DebateView }) {
   const t = useTranslations("debate");
   const form = useTranslations("form");
-  const format = useFormatter();
+  const points = useTranslations("points");
   const languageNames = new Intl.DisplayNames(useLocale(), { type: "language" });
   if (view.versionNumbers.length < 2) return null;
 
@@ -24,7 +24,7 @@ export function Versions({ view }: { view: DebateView }) {
     if (typeof value === "boolean") return t(value ? "on" : "off");
     if (field === "language") return languageNames.of(String(value)) ?? value;
     if (field === "model") return modelName(String(value));
-    return field === "costLimitUsd" ? format.number(Number(value), usd) : value;
+    return field === "costLimitUsd" ? points("amount", { number: toPoints(Number(value)) }) : value;
   };
   return (
     <div className="grid gap-2 text-sm">
@@ -47,7 +47,7 @@ export function Versions({ view }: { view: DebateView }) {
           {t("compare")}
         </Link>
         <span className="ml-auto text-muted-foreground tabular-nums">
-          {t("allVersions", { cost: format.number(view.discussionSpentUsd, usd) })}
+          {t("allVersions", { cost: points("amount", { number: toPoints(view.discussionSpentUsd) }) })}
         </span>
       </nav>
       {view.versionNumber > 1 && (view.changes.length === 0 ? (

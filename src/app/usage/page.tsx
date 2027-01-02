@@ -3,11 +3,11 @@ import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { getDb } from "@/db";
 import { isAdminEmail, isAllowedEmail } from "@/lib/access";
-import { defaultMonthlyUsd, hasExtras, listMonthlyLimits } from "@/lib/debate/extras";
+import { hasGrants, listBalancesUsd, startCreditUsd } from "@/lib/debate/balance";
 import { listUsage } from "@/lib/debate/store";
-import { usd } from "@/lib/format";
+import { toPoints } from "@/lib/points";
 import { requireUser } from "@/lib/session";
-import { LimitForm } from "./limit-form";
+import { PointsForm } from "./points-form";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("usage"))("title") };
@@ -16,14 +16,14 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Everybody who ever signed in, for the admin, who pays. Shows no topics and no texts. */
 export default async function UsagePage() {
   if (!isAdminEmail((await requireUser()).email)) notFound();
-  const [t, format, rows] = await Promise.all([getTranslations("usage"), getFormatter(), listUsage(getDb())]);
-  const [limits, canLimit] = await Promise.all([listMonthlyLimits(getDb(), rows), hasExtras(getDb())]);
+  const [t, points, format, rows] = await Promise.all([getTranslations("usage"), getTranslations("points"), getFormatter(), listUsage(getDb())]);
+  const [balances, canAdd] = await Promise.all([listBalancesUsd(getDb()), hasGrants(getDb())]);
   const total = (key: "monthUsd" | "totalUsd") => rows.reduce((sum, row) => sum + row[key], 0);
-  const money = (value: number) => <td className="p-3 text-right tabular-nums">{format.number(value, usd)}</td>;
+  const money = (value: number) => <td className="p-3 text-right tabular-nums">{format.number(toPoints(value))}</td>;
   return (
     <>
       <h1 className="text-2xl font-semibold">{t("title")}</h1>
-      <p className="text-sm text-muted-foreground">{t("hint")} {canLimit && t("limitHint", { default: defaultMonthlyUsd })}</p>
+      <p className="text-sm text-muted-foreground">{t("hint")} {canAdd && t("addHint")}</p>
       <p className="text-sm text-muted-foreground">{t("accessHint")}</p>
       <div className="rounded-xl border">
         <table className="w-full text-sm">
@@ -44,7 +44,14 @@ export default async function UsagePage() {
                   </span>
                   <span className="block text-muted-foreground">{t("since", { date: format.dateTime(row.createdAt, { dateStyle: "medium" }) })}</span>
                   <span className="block text-muted-foreground">{t("debates", { number: row.discussions })}</span>
-                  {canLimit && isAllowedEmail(row.email) && <LimitForm userId={row.id} email={row.email} limit={limits.get(row.id) ?? null} />}
+                  {isAllowedEmail(row.email) && (
+                    <>
+                      <span className="block tabular-nums">
+                        {t("balance", { points: points("amount", { number: toPoints(balances.get(row.id) ?? startCreditUsd) }) })}
+                      </span>
+                      {canAdd && <PointsForm userId={row.id} email={row.email} />}
+                    </>
+                  )}
                 </th>
                 {money(row.monthUsd)}{money(row.totalUsd)}
               </tr>

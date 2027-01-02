@@ -9,17 +9,21 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { createTranslator } from "use-intl/core";
 import en from "../../../messages/en.json";
+import ru from "../../../messages/ru.json";
 import * as schema from "../../db/schema";
 import { ADMIN_EMAIL } from "../access";
+import { toPoints, toUsd } from "../points";
 import { ModelError, type CallModel, type ModelRequest } from "../openrouter/types";
+import {
+  addCredit, balanceStart, getBalanceUsd, getCreditUsd, getSpentUsd, hasGrants, listBalancesUsd,
+} from "./balance";
 import { maxClaims, readClaimAnswer, readClaims } from "./claims";
 import { runClaims, runOutcome, runStep, runSuggestion } from "./engine";
 import {
-  defaultMonthlyUsd, deletePersona, getMonthlyLimit, getShare, getSharedView, hasExtras, listMonthlyLimits, listPersonas,
-  savePersona, setMonthlyLimit, setSharing,
+  deletePersona, getShare, getSharedView, hasExtras, listPersonas, savePersona, setSharing,
 } from "./extras";
 import { debateMarkdown } from "./markdown";
-import { continueDebate, createDiscussion, editReplica, getDiscussionView, getVersionView, listDiscussions, listUsage, monthSpentUsd } from "./store";
+import { continueDebate, createDiscussion, editReplica, getDiscussionView, getVersionView, listDiscussions, listUsage } from "./store";
 import { readSuggestion } from "./suggest";
 import type { StepEvent } from "./view";
 
@@ -61,13 +65,13 @@ function fakeModel(override: (request: ModelRequest) => ReturnType<CallModel> | 
   };
   return { callModel, requests };
 }
-async function debate(user = owner, changes: Partial<typeof inputs> = {}, callModel = fakeModel().callModel, monthlyLimitUsd: number | null = null) {
+async function debate(user = owner, changes: Partial<typeof inputs> = {}, callModel = fakeModel().callModel, creditUsd: number | null = null) {
   const discussionId = await createDiscussion(db, user.id, { ...inputs, ...changes });
   const { versionId } = (await getDiscussionView(db, user.id, discussionId))!;
   await continueDebate(db, user.id, versionId);
   const reasons: string[] = [];
   const work = {
-    db, callModel, userId: user.id, versionId, monthlyLimitUsd,
+    db, callModel, userId: user.id, versionId, creditUsd,
     emit: (event: StepEvent) => { if (event.type === "refused") reasons.push(event.reason); },
   };
   const view = async () => (await getVersionView(db, user.id, versionId))!;
@@ -100,14 +104,16 @@ test("before the migration the older features work, and the new ones are off", a
   assert.equal((await view()).outcomes.length, 1);
   assert.equal((await listDiscussions(db, owner.id)).length, 1);
   assert.equal((await listUsage(db)).length, 2);
-  assert.equal(await getMonthlyLimit(db, friend), null);
-  assert.equal((await listMonthlyLimits(db, [friend])).size, 1);
+  assert.equal(await hasGrants(db), false);
+  assert.equal(toPoints(await getBalanceUsd(db, friend.id)), 999);
+  assert.equal((await listBalancesUsd(db)).size, 1);
   assert.deepEqual(await listPersonas(db, owner.id), []);
   assert.equal(await getShare(db, owner.id, versionId), null);
   assert.equal(await getSharedView(db, "x".repeat(32)), null);
 
   await migrate(db, { migrationsFolder: "drizzle" });
   assert.equal(await hasExtras(db), true, "no restart is needed");
+  assert.equal(await hasGrants(db), true);
 });
 
 test("claims: read from the answer, and never a verdict without a source", () => {
@@ -158,45 +164,69 @@ test("a claim check that does not fit into a limit makes no call", async () => {
 
   const large = await debate(owner, {}, callModel);
   made = requests.length;
-  await runClaims({ ...large.work, monthlyLimitUsd: await monthSpentUsd(db, owner.id) + 0.05 });
+  await runClaims({ ...large.work, creditUsd: await getSpentUsd(db, owner.id) + 0.05 });
   assert.deepEqual([requests.length - made, large.reasons], [0, ["user_limit"]]);
   assert.equal((await large.view()).busy, false);
 });
 
-test("the monthly limit stops every kind of call, also for calls at the same time", async () => {
+test("the balance stops every kind of call, also for calls at the same time", async () => {
   const { callModel, requests } = fakeModel();
   const stopped = await debate(friend, {}, callModel, 0);
   assert.deepEqual([requests.length, (await stopped.view()).statusReason], [0, "user_limit"]);
   const payer = { db, callModel, userId: friend.id };
-  assert.deepEqual(await runSuggestion({ ...payer, monthlyLimitUsd: 0 }, "Coffee", "en"), { refused: "user_limit" });
+  assert.deepEqual(await runSuggestion({ ...payer, creditUsd: 0 }, "Coffee", "en"), { refused: "user_limit" });
   assert.equal(requests.length, 0);
 
   // There is place for the highest cost of one call, not of two.
-  const costs = await Promise.all([1, 2, 3].map(async () => runSuggestion({ ...payer, monthlyLimitUsd: 0.02 }, "Coffee", "en")));
+  const costs = await Promise.all([1, 2, 3].map(async () => runSuggestion({ ...payer, creditUsd: 0.02 }, "Coffee", "en")));
   const good = costs.filter((result) => "personas" in result).length;
   assert.ok(good >= 1 && good < 3, `${good} of 3 calls were made`);
   assert.equal(requests.length, good);
 });
 
-test("the owner has no limit, others have the default until the owner changes it", async () => {
-  assert.equal(await getMonthlyLimit(db, owner), null);
-  assert.equal(await getMonthlyLimit(db, friend), defaultMonthlyUsd);
-  await setMonthlyLimit(db, friend.id, 0);
-  assert.equal(await getMonthlyLimit(db, friend), 0);
-  await setMonthlyLimit(db, friend.id, 7.5);
-  await setMonthlyLimit(db, friend.id, -1);
-  await setMonthlyLimit(db, friend.id, 1e9);
-  assert.deepEqual([...(await listMonthlyLimits(db, [owner, friend])).values()], [null, 7.5]);
-  await setMonthlyLimit(db, friend.id, null);
-  assert.equal(await getMonthlyLimit(db, friend), defaultMonthlyUsd);
+test("everybody starts with 999 points, older costs do not count, and the admin adds or takes points", async () => {
+  const { callModel } = fakeModel();
+  const person = { id: "", email: "points@example.com" };
+  [{ id: person.id }] = await db.insert(schema.users).values({ email: person.email }).returning();
+  const points = async () => toPoints(await getBalanceUsd(db, person.id));
+  const call = { userId: person.id, purpose: "suggest" as const, model: "m" };
+  await db.insert(schema.llmCalls).values({ ...call, costUsd: 7, createdAt: new Date(balanceStart.getTime() - 1) });
+  assert.equal(await points(), 999);
+  assert.equal((await listBalancesUsd(db)).has(person.id), false);
+
+  await runSuggestion({ db, callModel, userId: person.id, creditUsd: await getCreditUsd(db, person.id) }, "Coffee", "en");
+  assert.equal(await points(), 998.9);
+  await db.insert(schema.llmCalls).values({ ...call, costUsd: 9.989 });
+  assert.equal(await points(), 0);
+  const suggest = async () => runSuggestion({ db, callModel, userId: person.id, creditUsd: await getCreditUsd(db, person.id) }, "Coffee", "en");
+  assert.deepEqual(await suggest(), { refused: "user_limit" });
+
+  await addCredit(db, person.id, 1);
+  assert.equal(await points(), 100);
+  assert.ok("personas" in await suggest());
+  await addCredit(db, person.id, -0.5);
+  for (const wrong of [0, NaN, Infinity, 1e9]) await addCredit(db, person.id, wrong);
+  await addCredit(db, "no id", 1);
+  assert.equal(await points(), 49.9);
+  assert.equal(toPoints((await listBalancesUsd(db)).get(person.id)!), 49.9);
+  assert.equal(toPoints(await getCreditUsd(db, friend.id)), 999, "other people keep their own balance");
+});
+
+test("points: two decimals, and the way back is exact", () => {
+  assert.deepEqual([0.33, 0.0071, 0.000049, 0, -0.000001].map(toPoints), [33, 0.71, 0, 0, 0]);
+  for (let points = 5; points <= 500; points++) assert.equal(toPoints(toUsd(points)), points);
+  const text = (locale: "en" | "ru", number: number) =>
+    createTranslator({ locale, messages: locale === "en" ? en : ru })("points.amount", { number });
+  assert.deepEqual([1, 0.71, 999].map((n) => text("en", n)), ["1 point", "0.71 points", "999 points"]);
+  assert.deepEqual([1, 3, 999, 0.71].map((n) => text("ru", n)), ["1 балл", "3 балла", "999 баллов", "0,71 балла"]);
 });
 
 test("suggested personas: two different full people, or a reason", async () => {
-  const run = (callModel: CallModel) => runSuggestion({ db, callModel, userId: owner.id, monthlyLimitUsd: null }, "Coffee", "en");
-  const spent = await monthSpentUsd(db, owner.id);
+  const run = (callModel: CallModel) => runSuggestion({ db, callModel, userId: owner.id, creditUsd: null }, "Coffee", "en");
+  const spent = await getSpentUsd(db, owner.id);
   const result = await run(fakeModel().callModel);
   assert.deepEqual("personas" in result && result.personas.map((p) => p.name), ["Eva", "Max"]);
-  assert.equal((await monthSpentUsd(db, owner.id) - spent).toFixed(6), "0.001000", "it counts for the month");
+  assert.equal((await getSpentUsd(db, owner.id) - spent).toFixed(6), "0.001000", "it counts for the balance");
   assert.deepEqual(await run(fakeModel(() => Promise.reject(new ModelError("busy", "busy", answer("")))).callModel), { refused: "model_busy" });
   assert.equal(readSuggestion(JSON.stringify({ first: persona("Eva"), second: persona("eva") })), null);
   assert.equal(readSuggestion(JSON.stringify({ first: persona("Eva"), second: persona(" ") })), null);

@@ -4,7 +4,7 @@ let count = 0;
 /** The fake OpenRouter remembers topics, so every topic is different. */
 export const unique = (topic: string) => `${topic} ${test.info().project.name} ${Date.now()}-${count++}`;
 
-export async function create(page: Page, topic: string, { pauseAfter = "2", costLimit = "1" } = {}) {
+export async function create(page: Page, topic: string, { pauseAfter = "2", costLimit = "100" } = {}) {
   await page.goto("/discussions/new");
   await page.getByLabel("Topic").fill(topic);
   for (const [i, name] of ["Ada", "Bob"].entries()) {

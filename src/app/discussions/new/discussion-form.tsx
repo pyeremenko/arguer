@@ -14,6 +14,7 @@ import { personaModels } from "@/lib/openrouter/models";
 import type { SavedPersona } from "@/lib/debate/extras";
 import type { SuggestedPersona } from "@/lib/debate/suggest";
 import type { StatusReason } from "@/lib/debate/view";
+import { toPoints, toUsd } from "@/lib/points";
 import { createDiscussion, createVersion, savePersona } from "../actions";
 
 function readForm(form: HTMLFormElement) {
@@ -34,9 +35,11 @@ function readForm(form: HTMLFormElement) {
     personas: [persona(0), persona(1)],
     maxWords: number("maxWords"),
     pauseAfter: number("pauseAfter"),
-    costLimitUsd: number("costLimitUsd"),
+    costLimitUsd: toUsd(number("costLimitUsd")),
   };
 }
+
+const costLimitPoints = { min: toPoints(limits.costLimitUsd.min), max: toPoints(limits.costLimitUsd.max) };
 
 type Props = {
   /** The inputs of an older version. */
@@ -232,8 +235,8 @@ export function DiscussionForm({ initial, discussionId, saved: initialSaved }: P
           <Input {...p} type="number" inputMode="numeric" {...limits.pauseAfter} defaultValue={initial?.pauseAfter ?? defaults.pauseAfter} />
         ), limits.pauseAfter)}
         {field("costLimitUsd", t("costLimit"), (p) => (
-          <Input {...p} type="number" inputMode="decimal" step={0.01} {...limits.costLimitUsd} defaultValue={initial?.costLimitUsd ?? defaults.costLimitUsd} />
-        ), limits.costLimitUsd)}
+          <Input {...p} type="number" inputMode="decimal" step={1} {...costLimitPoints} defaultValue={toPoints(initial?.costLimitUsd ?? defaults.costLimitUsd)} />
+        ), costLimitPoints)}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">

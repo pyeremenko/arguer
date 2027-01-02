@@ -97,7 +97,7 @@ test("only the admin sees the users and costs", async ({ page, context }) => {
   await signInAs(context, adminEmail);
   await page.goto("/");
   await page.getByRole("link", { name: "Users and costs", exact: true }).click();
-  await expect(page.getByRole("row").filter({ hasText: tester })).toContainText("$0.04");
+  await expect(page.getByRole("row").filter({ hasText: tester })).toContainText("Balance: 995 points");
   await expect(page.getByRole("row").filter({ hasText: tester })).toContainText("Has access");
   const unlisted = page.getByRole("row").filter({ hasText: unlistedEmail });
   await expect(unlisted).toContainText("No access: not on the list");

@@ -17,8 +17,8 @@ On request, the site SHALL propose two personas with different names who disagre
 - **THEN** the topic field shows an error, and nothing is spent
 
 ### Requirement: Suggestion is paid
-A suggestion SHALL be saved with its highest cost before the call and SHALL count for the month of the user.
+A suggestion SHALL be saved with its highest cost before the call and SHALL count for the balance of the user.
 
 #### Scenario: Limit reached
-- **WHEN** the month of the user has no money left for the call
+- **WHEN** the balance of the user is too small for the call
 - **THEN** no call is made, and the form says why

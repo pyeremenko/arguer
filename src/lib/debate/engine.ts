@@ -15,7 +15,8 @@ import {
 import {
   openingRequest, otherPersona, readOpening, replicaRequest, type PersonaAuthor,
 } from "./prompts";
-import { getVersionView, lockUser, lockVersion, monthSpentUsd } from "./store";
+import { getSpentUsd } from "./balance";
+import { getVersionView, lockUser, lockVersion } from "./store";
 import { readSuggestion, suggestRequest, type SuggestedPersona } from "./suggest";
 import type { StatusReason, StepEvent } from "./view";
 
@@ -39,14 +40,14 @@ type Claim =
 type Version = typeof versions.$inferSelect;
 
 type Purpose = typeof llmCalls.$inferInsert["purpose"];
-/** Who pays, and how much this person can spend in a month. null: no limit. */
-export type Payer = { userId: string; monthlyLimitUsd: number | null };
+/** Who pays, and the credit of this person, before the costs. null: no limit, for scripts and tests. */
+export type Payer = { userId: string; creditUsd: number | null };
 // One millionth of a dollar is the precision of the database.
 const isOver = (usd: number, limit: number) => usd > limit + 1e-9;
 
-/** Call it only after lockUser: two calls at the same time must not both fit into the rest of the month. */
-async function isOverMonth(tx: Db, { userId, monthlyLimitUsd }: Payer, costUsd: number) {
-  return monthlyLimitUsd !== null && isOver((await monthSpentUsd(tx, userId)) + costUsd, monthlyLimitUsd);
+/** Call it only after lockUser: two calls at the same time must not both fit into the rest of the balance. */
+async function isOverBalance(tx: Db, { userId, creditUsd }: Payer, costUsd: number) {
+  return creditUsd !== null && isOver((await getSpentUsd(tx, userId)) + costUsd, creditUsd);
 }
 
 /** Which limit this cost could break. */
@@ -55,7 +56,7 @@ async function brokenLimit(tx: Db, payer: Payer, version: Version, costUsd: numb
     .select({ spent: sql`coalesce(sum(${llmCalls.costUsd}), 0)`.mapWith(Number) })
     .from(llmCalls).where(eq(llmCalls.versionId, version.id));
   if (isOver(spent + costUsd, version.costLimitUsd)) return "cost_limit" as const;
-  return (await isOverMonth(tx, payer, costUsd)) ? ("user_limit" as const) : null;
+  return (await isOverBalance(tx, payer, costUsd)) ? ("user_limit" as const) : null;
 }
 
 type NewCall = { id: string; purpose: Purpose; request: ModelRequest };
@@ -413,7 +414,7 @@ export async function runSuggestion(
   const work = { callId: randomUUID(), request: suggestRequest(topic, language) };
   const saved = await db.transaction(async (tx) => {
     await lockUser(tx, payer.userId, "");
-    if (await isOverMonth(tx, payer, highestCostUsd(work.request))) return false;
+    if (await isOverBalance(tx, payer, highestCostUsd(work.request))) return false;
     await saveCall(tx, payer, null, { id: work.callId, purpose: "suggest", request: work.request });
     return true;
   });
