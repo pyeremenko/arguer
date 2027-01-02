@@ -225,9 +225,18 @@
     "addPoints": "Add points",
     "addHint": "To take points away, add a number with a minus.",
     "access": "Has access",
-    "noAccess": "No access: not on the list",
+    "noAccess": "No access yet",
     "since": "First sign-in: {date}",
-    "accessHint": "The table shows everybody who signed in with Google. To give access, add the email to ALLOWED_EMAILS and start a new rollout."
+    "accessHint": "The table shows everybody who signed in with Google. Click \"Allow\" to let a person use the site. It works at once.",
+    "read": "Read debates",
+    "readFor": "Read debates: {email}",
+    "readTitle": "Debates: {email}",
+    "readNone": "No debates yet.",
+    "readBack": "All debates of this person",
+    "allow": "Allow",
+    "allowFor": "Allow: {email}",
+    "remove": "Remove access",
+    "removeFor": "Remove access: {email}"
   },
   "error": {
     "title": "Something went wrong",

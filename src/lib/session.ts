@@ -2,7 +2,8 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { auth } from "@/auth";
-import { isAllowedEmail } from "./access";
+import { getDb } from "@/db";
+import { hasAccess } from "./users";
 
 export type CurrentUser = { id: string; email: string; name: string | null };
 
@@ -14,10 +15,10 @@ export const getPerson = cache(async (): Promise<CurrentUser | null> => {
 });
 
 /** A signed-in person who may use the site. For APIs: null means "answer 401". */
-export async function getUser(): Promise<CurrentUser | null> {
+export const getUser = cache(async (): Promise<CurrentUser | null> => {
   const person = await getPerson();
-  return person && isAllowedEmail(person.email) ? person : null;
-}
+  return person && (await hasAccess(getDb(), person)) ? person : null;
+});
 
 /** For pages and server actions. The start page tells a person without access what to do. */
 export async function requireUser(): Promise<CurrentUser> {

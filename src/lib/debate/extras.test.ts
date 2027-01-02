@@ -7,12 +7,14 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { grantAccess } from "../../../scripts/grant-access";
 import { createTranslator } from "use-intl/core";
 import en from "../../../messages/en.json";
 import ru from "../../../messages/ru.json";
 import * as schema from "../../db/schema";
 import { ADMIN_EMAIL } from "../access";
 import { toPoints, toUsd } from "../points";
+import { hasAccess, setAccess } from "../users";
 import { ModelError, type CallModel, type ModelRequest } from "../openrouter/types";
 import {
   addCredit, balanceStart, getBalanceUsd, getCreditUsd, getSpentUsd, hasGrants, listBalancesUsd,
@@ -29,7 +31,6 @@ import type { StepEvent } from "./view";
 
 const client = new PGlite();
 const db = drizzle(client, { schema });
-const allowed = process.env.ALLOWED_EMAILS;
 const owner = { id: "", email: ADMIN_EMAIL };
 const friend = { id: "", email: "friend@example.com" };
 
@@ -81,7 +82,6 @@ async function debate(user = owner, changes: Partial<typeof inputs> = {}, callMo
 
 before(async () => {
   mock.method(console, "error", () => {});
-  process.env.ALLOWED_EMAILS = `${owner.email},${friend.email}`;
   // The database as it is before migration 0002.
   const old = mkdtempSync(join(tmpdir(), "arguer-"));
   cpSync("drizzle", old, { recursive: true });
@@ -89,10 +89,13 @@ before(async () => {
   writeFileSync(join(old, "meta/_journal.json"), JSON.stringify({ ...journal, entries: journal.entries.slice(0, 2) }));
   await migrate(db, { migrationsFolder: old });
   rmSync(old, { recursive: true });
-  for (const user of [owner, friend]) [{ id: user.id }] = await db.insert(schema.users).values({ email: user.email }).returning();
+  // Only the columns of that time.
+  for (const user of [owner, friend]) {
+    const { rows } = await client.query<{ id: string }>("insert into users (email) values ($1) returning id", [user.email]);
+    user.id = rows[0].id;
+  }
 });
 after(async () => {
-  process.env.ALLOWED_EMAILS = allowed;
   await client.close();
 });
 
@@ -103,7 +106,6 @@ test("before the migration the older features work, and the new ones are off", a
   assert.equal((await view()).status, "paused");
   assert.equal((await view()).outcomes.length, 1);
   assert.equal((await listDiscussions(db, owner.id)).length, 1);
-  assert.equal((await listUsage(db)).length, 2);
   assert.equal(await hasGrants(db), false);
   assert.equal(toPoints(await getBalanceUsd(db, friend.id)), 999);
   assert.equal((await listBalancesUsd(db)).size, 1);
@@ -114,6 +116,21 @@ test("before the migration the older features work, and the new ones are off", a
   await migrate(db, { migrationsFolder: "drizzle" });
   assert.equal(await hasExtras(db), true, "no restart is needed");
   assert.equal(await hasGrants(db), true);
+});
+
+test("people from the old list get access once, everybody else waits for the admin", async () => {
+  assert.equal(await hasAccess(db, friend), false);
+  assert.equal(await hasAccess(db, owner), true, "the admin needs no flag");
+  await grantAccess(db, " FRIEND@example.com, new@example.com ,");
+  assert.equal(await hasAccess(db, friend), true);
+  const people = (await listUsage(db)).filter((row) => row.hasAccess).map((row) => row.email).sort();
+  assert.deepEqual(people, ["friend@example.com", "new@example.com"], "also a person who has not signed in yet");
+  await setAccess(db, friend.id, false);
+  assert.equal(await hasAccess(db, friend), false);
+  await setAccess(db, "no id", true);
+  for (const id of ["no id", "00000000-0000-4000-8000-000000000000"]) assert.equal(await hasAccess(db, { id, email: friend.email }), false);
+  await setAccess(db, friend.id, true);
+  assert.equal(await hasAccess(db, friend), true);
 });
 
 test("claims: read from the answer, and never a verdict without a source", () => {
@@ -253,9 +270,9 @@ test("a link shows one version, and stops when it is off, new, or its user is re
   assert.equal(await setSharing(db, friend.id, versionId, true), token);
   assert.equal(await getShare(db, owner.id, versionId), null);
   assert.equal((await getSharedView(db, token))!.versionId, versionId);
-  process.env.ALLOWED_EMAILS = owner.email;
+  await setAccess(db, friend.id, false);
   assert.equal(await getSharedView(db, token), null);
-  process.env.ALLOWED_EMAILS = `${owner.email},${friend.email}`;
+  await setAccess(db, friend.id, true);
   assert.equal(await setSharing(db, friend.id, versionId, false), null);
   assert.equal(await getSharedView(db, token), null);
   assert.notEqual(await setSharing(db, friend.id, versionId, true), token);

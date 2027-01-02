@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { create, names, unique } from "./debate";
 import { adminEmail, testEnv, unlistedEmail } from "./env";
-import { newTester, signInAs } from "./session";
+import { newTester, signInAs, userIds } from "./session";
 
 test("the whole journey, and no key ever reaches the browser", async ({ page, context }) => {
   test.slow();
@@ -46,7 +46,7 @@ test("the browser files name no server setting", () => {
   const files = readdirSync(".next/static", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".js"));
   expect(files.length).toBeGreaterThan(5);
   for (const file of files) {
-    expect(readFileSync(`.next/static/${file}`, "utf8"), file).not.toMatch(/OPENROUTER_API_KEY|AUTH_SECRET|DATABASE_URL|ALLOWED_EMAILS/);
+    expect(readFileSync(`.next/static/${file}`, "utf8"), file).not.toMatch(/OPENROUTER_API_KEY|AUTH_SECRET|DATABASE_URL/);
     expect(readFileSync(`.next/static/${file}`, "utf8").includes(adminEmail), file).toBe(false);
   }
 });
@@ -60,7 +60,7 @@ test("every API and page refuses a visitor, and another website", async ({ page,
   expect((await page.request.get(`/api/versions/${id}/export`)).status()).toBe(401);
   expect(await post("/api/personas/suggest")).toBe(401);
   for (const path of work) expect(await post(path)).toBe(401);
-  for (const path of ["/usage", "/discussions/new", `/discussions/${id}`, `/discussions/${id}/new`, `/discussions/${id}/print`, `/discussions/${id}/compare`, "/personas"]) {
+  for (const path of ["/usage", `/usage/${userIds[adminEmail]}`, `/usage/${userIds[adminEmail]}/${id}`, "/discussions/new", `/discussions/${id}`, `/discussions/${id}/new`, `/discussions/${id}/print`, `/discussions/${id}/compare`, "/personas"]) {
     await page.goto(path);
     await expect(page).toHaveURL("/sign-in");
   }
@@ -100,8 +100,62 @@ test("only the admin sees the users and costs", async ({ page, context }) => {
   await expect(page.getByRole("row").filter({ hasText: tester })).toContainText("Balance: 995 points");
   await expect(page.getByRole("row").filter({ hasText: tester })).toContainText("Has access");
   const unlisted = page.getByRole("row").filter({ hasText: unlistedEmail });
-  await expect(unlisted).toContainText("No access: not on the list");
+  await expect(unlisted).toContainText("No access yet");
   await expect(unlisted.getByRole("textbox")).toHaveCount(0);
+});
+
+test("the admin allows a person and removes the access", async ({ page, context, browser }) => {
+  test.slow();
+  const tester = newTester();
+  await signInAs(context, tester);
+  const owner = await browser.newContext();
+  await signInAs(owner, adminEmail);
+  const table = await owner.newPage();
+  await table.goto("/usage");
+  await expect(table.getByRole("button", { name: `Remove access: ${adminEmail}` })).toHaveCount(0);
+  await table.getByRole("button", { name: `Remove access: ${tester}`, exact: true }).click();
+  const allow = table.getByRole("button", { name: `Allow: ${tester}`, exact: true });
+  // The test page has 800 users, so the new page needs some seconds.
+  await expect(allow).toBeVisible({ timeout: 25_000 });
+
+  await page.goto("/discussions/new");
+  await expect(page).toHaveURL("/");
+  await expect(page.getByText("You are on the waitlist now")).toBeVisible();
+  expect((await page.request.get("/api/stream-test")).status()).toBe(401);
+
+  await allow.click();
+  await expect(table.getByRole("button", { name: `Remove access: ${tester}`, exact: true })).toBeVisible({ timeout: 25_000 });
+  await owner.close();
+  await page.goto("/discussions/new");
+  await expect(page.getByLabel("Topic")).toBeVisible();
+});
+
+test("the admin reads debates only of people on the list", async ({ page, context }) => {
+  const mine = `/usage/${userIds[adminEmail]}`;
+  const tester = newTester();
+  await signInAs(context, tester);
+  await create(page, unique("Private"));
+  const debate = page.url().split("/").pop();
+  for (const path of [mine, `/usage/${userIds[tester]}`, `/usage/${userIds[tester]}/${debate}`]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  }
+
+  await signInAs(context, adminEmail);
+  const topic = unique("Readable");
+  await create(page, topic);
+  await page.goto("/usage");
+  await expect(page.getByRole("row").filter({ hasText: tester }).getByRole("link")).toHaveCount(0);
+  await page.getByRole("link", { name: `Read debates: ${adminEmail}` }).click();
+  await page.getByRole("link", { name: topic }).click();
+  await expect(page.getByRole("heading", { level: 1, name: topic })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Print or save as PDF" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start" })).toHaveCount(0);
+  // The address of a person on the list does not open the debate of another person.
+  for (const path of [`/usage/${userIds[tester]}`, `/usage/${userIds[tester]}/${debate}`, `${mine}/${debate}`, "/usage/x"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  }
 });
 
 test("a second debate waits for the first one", async ({ page, context }) => {

@@ -10,9 +10,6 @@ runConfig:
 # Set the public address AUTH_URL in the Firebase console, because it is known only after the first rollout.
 # DATABASE_MIGRATION_URL is not here on purpose: migrations run by hand.
 env:
-  - variable: ALLOWED_EMAILS
-    secret: ALLOWED_EMAILS
-    availability: [RUNTIME]
   - variable: AUTH_SECRET
     secret: AUTH_SECRET
     availability: [RUNTIME]

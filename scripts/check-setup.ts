@@ -13,11 +13,6 @@ function need(name: string) {
 }
 
 const checks: Check[] = [
-  ["ALLOWED_EMAILS", () => {
-    const emails = need("ALLOWED_EMAILS").split(",").map((e) => e.trim()).filter(Boolean);
-    if (emails.some((e) => !/^[^\s@]+@[^\s@]+$/.test(e))) throw new Error("one entry is not an email");
-    return `${emails.length} allowed`;
-  }],
   ["AUTH_SECRET", () => {
     if (need("AUTH_SECRET").length < 32) throw new Error("shorter than 32 characters");
     return "set";
@@ -33,7 +28,7 @@ const checks: Check[] = [
     const client = new Client({ connectionString: need("DATABASE_URL"), connectionTimeoutMillis: 15_000 });
     await client.connect();
     try {
-      const { rows } = await client.query("select count(*) = 1 as ready from information_schema.columns where table_name = 'versions' and column_name = 'lease_id'");
+      const { rows } = await client.query("select count(*) = 1 as ready from information_schema.columns where table_name = 'users' and column_name = 'has_access'");
       if (!rows[0].ready) throw new Error("connected, but the tables are missing or old: run npm run db:migrate");
       return "connected, tables exist";
     } finally {

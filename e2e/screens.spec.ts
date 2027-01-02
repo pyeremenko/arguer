@@ -4,7 +4,7 @@ import en from "../messages/en.json";
 import ru from "../messages/ru.json";
 import { adminEmail, brokenEmail, unlistedEmail } from "./env";
 import { unique } from "./debate";
-import { brokenDiscussionId, newTester, signInAs } from "./session";
+import { brokenDiscussionId, newTester, signInAs, userIds } from "./session";
 
 const texts = { en, ru };
 
@@ -75,6 +75,15 @@ screens("start and form", async (page, context, m) => {
   await signInAs(context, adminEmail);
   await page.goto("/usage");
   await check(page, "costs");
+  await page.goto("/discussions/new?example=1");
+  await button(page, m.form.create).click();
+  await page.waitForURL(/discussions\/[\w-]{36}$/);
+  const id = page.url().split("/").pop();
+  await page.goto(`/usage/${userIds[adminEmail]}`);
+  await check(page, "debates of a person");
+  await page.goto(`/usage/${userIds[adminEmail]}/${id}`);
+  await expect(button(page, m.share.print)).toBeVisible();
+  await check(page, "debate of a person");
   await signInAs(context, brokenEmail);
   await page.goto(`/discussions/${brokenDiscussionId}`);
   await expect(page.getByRole("heading", { name: m.error.title })).toBeVisible();

@@ -5,7 +5,7 @@ import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { discussions, users, versions } from "../src/db/schema";
-import { brokenEmail, databasePort, openRouterPort } from "./env";
+import { adminEmail, brokenEmail, databasePort, openRouterPort, unlistedEmail } from "./env";
 import { brokenDiscussionId, userIds } from "./session";
 
 // Started by Playwright: a database in memory, and a fake OpenRouter that never costs money.
@@ -85,7 +85,7 @@ async function main() {
   const client = await PGlite.create();
   const db = drizzle(client);
   await migrate(db, { migrationsFolder: "drizzle" });
-  await db.insert(users).values(Object.entries(userIds).map(([email, id]) => ({ email, id })));
+  await db.insert(users).values(Object.entries(userIds).map(([email, id]) => ({ email, id, hasAccess: email !== unlistedEmail && email !== adminEmail })));
   const id = brokenDiscussionId;
   await db.insert(discussions).values({ id, ownerId: userIds[brokenEmail], title: "Broken" });
   await db.insert(versions).values({

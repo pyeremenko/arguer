@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { unlistedEmail } from "./env";
-import { signInAs } from "./session";
+import { newTester, signInAs } from "./session";
 
 test("pages and APIs are closed without sign-in", async ({ page, request }) => {
   for (const path of ["/discussions/new", "/stream-test", "/no-such-page"]) {
@@ -13,7 +13,8 @@ test("pages and APIs are closed without sign-in", async ({ page, request }) => {
 });
 
 test("an allowed user gets in and can sign out", async ({ page, context }) => {
-  await signInAs(context);
+  // Not the admin: other tests make debates for the admin.
+  await signInAs(context, newTester());
   await page.goto("/sign-in");
   await expect(page.getByRole("heading", { name: "Your first debate in three steps" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -22,7 +23,7 @@ test("an allowed user gets in and can sign out", async ({ page, context }) => {
   await expect(page).toHaveURL("/sign-in");
 });
 
-test("a person who is not on the list signs in, but gets no access", async ({ page, context }) => {
+test("a person without access signs in, but gets no access", async ({ page, context }) => {
   await signInAs(context, unlistedEmail);
   await page.goto("/sign-in");
   await expect(page).toHaveURL("/");
@@ -30,13 +31,13 @@ test("a person who is not on the list signs in, but gets no access", async ({ pa
   await expect(page.getByText(`You are on the waitlist now, and we will write to ${unlistedEmail}`)).toBeVisible();
   await expect(page.getByRole("button", { name: "Use another account" })).toBeVisible();
   await expect(page.getByRole("link", { name: "New discussion" })).toHaveCount(0);
-  for (const path of ["/discussions/new", "/personas", "/usage", "/stream-test", "/no-such-page"]) {
+  for (const path of ["/discussions/new", "/personas", "/usage", "/stream-test"]) {
     await page.goto(path);
     await expect(page).toHaveURL("/");
   }
-  expect((await page.request.get("/api/stream-test")).status()).toBe(403);
+  expect((await page.request.get("/api/stream-test")).status()).toBe(401);
   const suggest = await page.request.post("/api/personas/suggest", { data: { topic: "Coffee", language: "en" }, headers: { "sec-fetch-site": "same-origin" } });
-  expect(suggest.status()).toBe(403);
+  expect(suggest.status()).toBe(401);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/sign-in");
 });

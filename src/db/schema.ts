@@ -27,6 +27,8 @@ export const users = pgTable("users", {
   /** Always lower case. */
   email: text("email").notNull().unique(),
   name: text("name"),
+  /** May use the site. The admin sets it on "Users and costs". The admin always has access, also without it. */
+  hasAccess: boolean("has_access").notNull().default(false),
   createdAt: createdAt(),
 });
 

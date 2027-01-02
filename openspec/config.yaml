@@ -5,7 +5,7 @@ context: |
   Write artifacts in simple, short English.
   All server code runs inside Next.js; there is no separate backend.
   The project owner pays for every OpenRouter call, so each call needs a cost check.
-  Only Google accounts in ALLOWED_EMAILS may use the site. Never write those addresses in the repository.
+  Only people with the flag has_access in the database, and the admin, may use the site. Never write their addresses in the repository.
   The interface is in English and Russian; every new text needs both.
 
 rules:

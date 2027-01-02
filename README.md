@@ -54,8 +54,9 @@ Push to `main` first. GitHub runs all checks (`.github/workflows/check.yml`). Wh
 
 ## Who sees what
 
-- Every Google account with a verified email can sign in, but only the emails in `ALLOWED_EMAILS` can use the site. Other people see one page that says that Arguer is by invitation.
+- Every Google account with a verified email can sign in, but only people with the flag `has_access` in the table `users` can use the site. Other people see one page that says that Arguer is by invitation. The admin allows a person, or removes the access, on "Users and costs". It works at the next request.
 - The admin is `ADMIN_EMAIL` in `src/lib/access.ts`. The admin always has access and is the only person who sees "Users and costs" (`/usage`): everybody who ever signed in, with or without access, and their costs, without topics or texts.
+- The admin can read, print and not change the debates of the people in `src/lib/readable.ts`. Add a person there only if they know about it and agree. The file holds hashes, because the repository is public.
 - Everybody can open the start page and a shared debate. All other pages need a sign-in.
 - A user can share one version with a read-only link (`/shared/<secret>`). It shows no costs, no email and no replaced text. Turning it off, deleting the debate or removing the user stops it.
 - People see points, not dollars: 100 points are $1 (`src/lib/points.ts`). The code and the database count in dollars.

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { and, asc, count, eq, sql } from "drizzle-orm";
 import { discussions, savedPersonas, shares, users, versions, type Persona } from "../../db/schema";
 import type { Db } from "../../db/types";
-import { isAllowedEmail } from "../access";
+import { hasAccess } from "../users";
 import { isUuid, readView } from "./store";
 
 // Saved personas and share links (Phase 4). Their tables come with migration 0002.
@@ -72,12 +72,12 @@ export async function setSharing(db: Db, userId: string, versionId: string, on: 
 export async function getSharedView(db: Db, token: string) {
   if (!/^[\w-]{32}$/.test(token) || !(await hasExtras(db))) return null;
   const [share] = await db
-    .select({ versionId: shares.versionId, email: users.email }).from(shares)
+    .select({ versionId: shares.versionId, id: users.id, email: users.email }).from(shares)
     .innerJoin(versions, eq(versions.id, shares.versionId))
     .innerJoin(discussions, eq(discussions.id, versions.discussionId))
     .innerJoin(users, eq(users.id, discussions.ownerId))
     .where(eq(shares.token, token));
   // The links of a removed user stop together with the access.
-  if (!share || !isAllowedEmail(share.email)) return null;
+  if (!share || !(await hasAccess(db, share))) return null;
   return readView(db, eq(versions.id, share.versionId));
 }
